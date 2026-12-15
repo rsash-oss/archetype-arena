@@ -1034,6 +1034,130 @@ body {
   outline-offset: 1px;
 }
 
+.reel-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.voice-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-select {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+}
+
+.audio-mux-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.audio-mux-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.audio-pill {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+
+.audio-pill.is-ready {
+  background: var(--accent-b-soft);
+  color: var(--accent-b);
+}
+
+.audio-source-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.file-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.attached-audio-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.audio-player {
+  width: 100%;
+  height: 36px;
+}
+
+.attached-audio-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.studio-tts-details {
+  border-top: 1px solid var(--surface-subtle);
+  padding-top: 8px;
+}
+
+.studio-tts-details summary {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-a);
+  cursor: pointer;
+  user-select: none;
+}
+
+.studio-tts-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.studio-tts-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.studio-tts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 .script-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1056,7 +1180,9 @@ body {
     justify-content: center;
   }
   .cta-stack,
-  .script-actions {
+  .script-actions,
+  .audio-source-btns,
+  .studio-tts-grid {
     grid-template-columns: 1fr;
   }
   .tm-grid {

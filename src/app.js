@@ -7,11 +7,17 @@ import {
   generateVoiceoverScript,
   generateSrtFromScript,
 } from './engine/duelEngine.js';
+import {
+  toSpokenText,
+  rankBrowserVoices,
+  generateStudioAudio,
+} from './engine/speechEngine.js';
 import { renderRadarSvg } from './render/radarSvg.js';
 import {
   renderInstagramCard,
   playCardAnimation,
   recordReelVideo,
+  getBestVideoFormat,
 } from './render/cardCanvas.js';
 
 const state = {
@@ -19,17 +25,27 @@ const state = {
   activeAxis: 'stl_per_100',
   tableMode: 'raw', // 'raw' | 'percentile' | 'zscore'
   cardTheme: 'editorial', // 'editorial' | 'broadcast'
-  cardFormat: 'post', // 'post' (1080x1350) | 'reel' (1080x1920)
+  cardFormat: 'reel', // DEFAULT: 9:16 Reels/Shorts (1080x1920)
   watermark: true,
-  plainEnglish: false,
+  plainEnglish: true, // DEFAULT: Plain-English Labels ON
+  burnCaptions: true,
+  includeSfx: true,
   tmDir: 'a-to-b', // 'a-to-b' | 'b-to-a'
   scriptDur: 15, // 15 | 30
   scriptCustomEdited: false,
-  isRecording: false,
+  isRecordingVideo: false,
+  isRecordingMic: false,
   isSpeaking: false,
+  attachedAudioBlob: null,
+  attachedAudioUrl: '',
+  attachedAudioLabel: '',
 };
 
 let stopAnimPreview = null;
+let rankedVoices = [];
+let micRecorder = null;
+let micStream = null;
+let micChunks = [];
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -67,18 +83,33 @@ const els = {
   cardFormatToggle: $('card-format-toggle'),
   cardThemeToggle: $('card-theme-toggle'),
   watermarkCheck: $('watermark-check'),
+  captionsCheck: $('captions-check'),
+  sfxCheck: $('sfx-check'),
   igCanvas: $('ig-card-canvas'),
+  btnExportVideo: $('btn-export-video'),
+  btnPreviewAnim: $('btn-preview-anim'),
   btnDownloadBundle: $('btn-download-bundle'),
   btnDownloadPng: $('btn-download-png'),
-  btnPreviewAnim: $('btn-preview-anim'),
-  btnExportVideo: $('btn-export-video'),
   btnCopyLink: $('btn-copy-link'),
   btnCopyJson: $('btn-copy-json'),
   toastStatus: $('toast-status'),
   scriptDurToggle: $('script-dur-toggle'),
   scriptMeta: $('script-meta'),
   scriptTextarea: $('script-textarea'),
+  voiceSelect: $('voice-select'),
   btnVoicePreview: $('btn-voice-preview'),
+  audioTrackStatus: $('audio-track-status'),
+  btnRecordMic: $('btn-record-mic'),
+  inputAudioFile: $('input-audio-file'),
+  attachedAudioBar: $('attached-audio-bar'),
+  attachedAudioPlayer: $('attached-audio-player'),
+  btnDownloadAudio: $('btn-download-audio'),
+  btnClearAudio: $('btn-clear-audio'),
+  ttsProvider: $('tts-provider'),
+  ttsVoiceOpenai: $('tts-voice-openai'),
+  ttsVoiceEleven: $('tts-voice-eleven'),
+  ttsApiKey: $('tts-api-key'),
+  btnGenerateAiVoice: $('btn-generate-ai-voice'),
   btnCopyScript: $('btn-copy-script'),
   btnDownloadTxt: $('btn-download-txt'),
   btnDownloadSrt: $('btn-download-srt'),
@@ -91,7 +122,7 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     els.toastStatus.textContent = '';
-  }, 3200);
+  }, 3600);
 }
 
 function downloadBlob(blob, filename) {
@@ -100,7 +131,7 @@ function downloadBlob(blob, filename) {
   link.href = url;
   link.download = filename;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function downloadText(content, filename, mime = 'text/plain;charset=utf-8') {
@@ -113,6 +144,80 @@ function populateSelects() {
   ).join('');
   els.selectA.innerHTML = optionsHtml;
   els.selectB.innerHTML = optionsHtml;
+}
+
+function loadBrowserVoices() {
+  if (!('speechSynthesis' in window)) {
+    els.voiceSelect.innerHTML = '<option value="">Browser speech unavailable</option>';
+    return;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  rankedVoices = rankBrowserVoices(voices);
+  if (!rankedVoices.length) {
+    els.voiceSelect.innerHTML = '<option value="">Default System Voice</option>';
+    return;
+  }
+  const prev = els.voiceSelect.value;
+  els.voiceSelect.innerHTML = rankedVoices
+    .slice(0, 18)
+    .map((v, idx) => `<option value="${idx}">${v.name} (${v.lang})</option>`)
+    .join('');
+  if (prev && rankedVoices[Number(prev)]) {
+    els.voiceSelect.value = prev;
+  }
+}
+
+function attachVoiceoverAudio(blob, label) {
+  if (state.attachedAudioUrl) {
+    URL.revokeObjectURL(state.attachedAudioUrl);
+  }
+  state.attachedAudioBlob = blob;
+  state.attachedAudioUrl = URL.createObjectURL(blob);
+  state.attachedAudioLabel = label;
+
+  els.attachedAudioPlayer.src = state.attachedAudioUrl;
+  els.attachedAudioBar.hidden = false;
+  els.audioTrackStatus.textContent = `✓ ${label}`;
+  els.audioTrackStatus.classList.add('is-ready');
+  updateExportButtons();
+}
+
+function clearVoiceoverAudio() {
+  if (state.attachedAudioUrl) {
+    URL.revokeObjectURL(state.attachedAudioUrl);
+  }
+  state.attachedAudioBlob = null;
+  state.attachedAudioUrl = '';
+  state.attachedAudioLabel = '';
+  els.attachedAudioPlayer.removeAttribute('src');
+  els.attachedAudioBar.hidden = true;
+  els.audioTrackStatus.textContent = state.includeSfx ? 'SFX Beat Only' : 'Silent Video';
+  els.audioTrackStatus.classList.remove('is-ready');
+  updateExportButtons();
+}
+
+function updateExportButtons() {
+  const text = els.scriptTextarea.value.trim();
+  const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+  const estSec = Math.max(5, Math.round(words / 2.55));
+  els.scriptMeta.textContent = `${words} words · ~${estSec}s spoken`;
+  els.btnDownloadBundle.textContent = `PNG + ${state.scriptDur}s Script`;
+
+  if (!state.attachedAudioBlob) {
+    els.audioTrackStatus.textContent = state.includeSfx ? 'SFX Beat Only' : 'Silent Video';
+  }
+
+  if (!state.isRecordingVideo) {
+    const fmt = getBestVideoFormat();
+    const extUpper = fmt.ext.toUpperCase();
+    const audioTag = state.attachedAudioBlob
+      ? 'Voice + SFX'
+      : state.includeSfx
+        ? 'with SFX Audio'
+        : 'Video Only';
+    const durTag = state.attachedAudioBlob ? 'Synced' : `${state.scriptDur === 30 ? '20s' : '15s'}`;
+    els.btnExportVideo.textContent = `● Export ${durTag} ${extUpper} Reel (${audioTag})`;
+  }
 }
 
 function renderPresets() {
@@ -141,7 +246,6 @@ function formatMetricCell(axis, sideKey, mode) {
   const val = sideKey === 'A' ? axis.valA : axis.valB;
   const pct = sideKey === 'A' ? axis.pctA : axis.pctB;
   const z = sideKey === 'A' ? axis.zA : axis.zB;
-
   if (mode === 'percentile') return `${pct}th`;
   if (mode === 'zscore') return `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ`;
   return axis.unit === '%' ? `${val}%` : `${val}`;
@@ -149,20 +253,8 @@ function formatMetricCell(axis, sideKey, mode) {
 
 function syncUrl(duel) {
   if (window.history && window.history.replaceState) {
-    const nextUrl = `${window.location.pathname}${duel.local_link}`;
-    window.history.replaceState(null, '', nextUrl);
+    window.history.replaceState(null, '', `${window.location.pathname}${duel.local_link}`);
   }
-}
-
-function updateScriptMeta() {
-  const text = els.scriptTextarea.value.trim();
-  const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
-  const estSec = Math.max(5, Math.round(words / 2.55));
-  els.scriptMeta.textContent = `${words} words · ~${estSec}s spoken`;
-  els.btnDownloadBundle.textContent = `Download PNG + ${state.scriptDur}s Script`;
-  els.btnExportVideo.textContent = state.isRecording
-    ? els.btnExportVideo.textContent
-    : `● Export ${state.scriptDur === 30 ? '20s' : '15s'} Reel Video (.webm)`;
 }
 
 function renderTimeMachine(duel) {
@@ -199,6 +291,7 @@ function render(options = {}) {
   if (stopAnimPreview) {
     stopAnimPreview();
     stopAnimPreview = null;
+    els.btnPreviewAnim.textContent = '▶ Preview Motion';
   }
 
   const duel = buildDuel({
@@ -213,7 +306,7 @@ function render(options = {}) {
   syncUrl(duel);
   renderPresets();
 
-  // Sync selects & era chips
+  els.plainEnglishCheck.checked = state.plainEnglish;
   els.selectA.value = state.a;
   els.selectB.value = state.b;
   renderEraButtons(els.erasA, state.eraA, 'a');
@@ -228,7 +321,6 @@ function render(options = {}) {
   els.exemplarsA.textContent = `e.g., ${duel.sideA.exemplars.join(', ')}`;
   els.exemplarsB.textContent = `e.g., ${duel.sideB.exemplars.join(', ')}`;
 
-  // Plain-English headings & table mode labels
   els.radarHeading.textContent = state.plainEnglish
     ? '6-Skill Comparison Radar (Outward = Stronger)'
     : 'Era-Adjusted Radar Profile';
@@ -244,36 +336,20 @@ function render(options = {}) {
     btn.classList.toggle('is-active', btn.dataset.mode === state.tableMode);
   });
 
-  // Sync segmented controls
-  els.splitToggle.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.split === state.split);
-  });
-  els.tierToggle.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.tier === state.tier);
-  });
-  els.tmDirToggle.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.dir === state.tmDir);
-  });
-  els.cardFormatToggle.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.format === state.cardFormat);
-  });
-  els.cardThemeToggle.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.theme === state.cardTheme);
-  });
-  els.scriptDurToggle.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('is-active', Number(btn.dataset.dur) === state.scriptDur);
-  });
+  els.splitToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.split === state.split));
+  els.tierToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.tier === state.tier));
+  els.tmDirToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.dir === state.tmDir));
+  els.cardFormatToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.format === state.cardFormat));
+  els.cardThemeToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.theme === state.cardTheme));
+  els.scriptDurToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.dur) === state.scriptDur));
 
-  // Radar Chart
   els.radarContainer.innerHTML = renderRadarSvg(duel, {
     activeAxisKey: state.activeAxis,
     plainEnglish: state.plainEnglish,
   });
   els.duelScoreLabel.textContent = `6-Axis Edge: ${duel.score.winsA} – ${duel.score.winsB}`;
 
-  // Active axis inspector
-  const activeAxisObj =
-    duel.axisComparison.find((x) => x.key === state.activeAxis) || duel.axisComparison[0];
+  const activeAxisObj = duel.axisComparison.find((x) => x.key === state.activeAxis) || duel.axisComparison[0];
   const axTitle = state.plainEnglish
     ? `${activeAxisObj.plainShort} — ${activeAxisObj.plainDesc}`
     : `${activeAxisObj.label} (${activeAxisObj.short})`;
@@ -285,54 +361,33 @@ function render(options = {}) {
     </span>
   `;
 
-  // Insight
   els.insightText.textContent = duel.insight;
-
-  // Table headers & rows
   els.colHeadA.textContent = `${duel.sideA.eraShort} ${duel.sideA.label.split(' ')[0]}`;
   els.colHeadB.textContent = `${duel.sideB.eraShort} ${duel.sideB.label.split(' ')[0]}`;
 
   const extraRows = [
     {
-      key: 'ortg',
-      label: 'Off. Rating',
-      short: 'ORtg',
-      plainShort: 'Offense',
-      plainLabel: 'Team Off. Impact',
-      plainDesc: 'Points scored per 100 turns when involved (higher = better)',
-      unit: '',
-      valA: duel.sideA.metrics.ortg,
-      valB: duel.sideB.metrics.ortg,
-      pctA: duel.sideA.radarPercentiles.ortg,
-      pctB: duel.sideB.radarPercentiles.ortg,
-      zA: duel.sideA.zScores.ortg,
-      zB: duel.sideB.zScores.ortg,
+      key: 'ortg', label: 'Off. Rating', short: 'ORtg', plainShort: 'Offense', plainLabel: 'Team Off. Impact',
+      plainDesc: 'Points scored per 100 turns when involved (higher = better)', unit: '',
+      valA: duel.sideA.metrics.ortg, valB: duel.sideB.metrics.ortg,
+      pctA: duel.sideA.radarPercentiles.ortg, pctB: duel.sideB.radarPercentiles.ortg,
+      zA: duel.sideA.zScores.ortg, zB: duel.sideB.zScores.ortg,
     },
     {
-      key: 'reb_per_100',
-      label: 'Rebounding',
-      short: 'REB/100',
-      plainShort: 'Rebounds',
-      plainLabel: 'Missed Shots Grabbed',
-      plainDesc: 'Missed shots grabbed off the rim per 100 turns',
-      unit: '',
-      valA: duel.sideA.metrics.reb_per_100,
-      valB: duel.sideB.metrics.reb_per_100,
-      pctA: duel.sideA.radarPercentiles.reb_per_100,
-      pctB: duel.sideB.radarPercentiles.reb_per_100,
-      zA: duel.sideA.zScores.reb_per_100,
-      zB: duel.sideB.zScores.reb_per_100,
+      key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Missed Shots Grabbed',
+      plainDesc: 'Missed shots grabbed off the rim per 100 turns', unit: '',
+      valA: duel.sideA.metrics.reb_per_100, valB: duel.sideB.metrics.reb_per_100,
+      pctA: duel.sideA.radarPercentiles.reb_per_100, pctB: duel.sideB.radarPercentiles.reb_per_100,
+      zA: duel.sideA.zScores.reb_per_100, zB: duel.sideB.zScores.reb_per_100,
     },
   ];
 
-  const allRows = [...duel.axisComparison, ...extraRows];
-  els.metricTableBody.innerHTML = allRows
+  els.metricTableBody.innerHTML = [...duel.axisComparison, ...extraRows]
     .map((row) => {
       const mainLbl = state.plainEnglish ? (row.plainShort || row.short) : row.short;
       const subLbl = state.plainEnglish ? (row.plainLabel || row.label) : row.label;
-      const tip = row.plainDesc || row.desc || '';
       return `
-      <tr data-axis="${row.key}" title="${tip}">
+      <tr data-axis="${row.key}" title="${row.plainDesc || row.desc || ''}">
         <td><strong>${mainLbl}</strong> <span style="color:var(--muted);font-size:0.76rem">${subLbl}</span></td>
         <td class="num-col val-a">${formatMetricCell(row, 'A', state.tableMode)}</td>
         <td class="bar-cell">
@@ -347,10 +402,8 @@ function render(options = {}) {
     })
     .join('');
 
-  // Era Time-Machine
   renderTimeMachine(duel);
 
-  // Card Export Header & Canvas Ratio
   const isReel = state.cardFormat === 'reel';
   els.exportHeading.textContent = isReel
     ? 'Reels / Shorts Card (1080×1920)'
@@ -358,25 +411,24 @@ function render(options = {}) {
   els.exportRatioBadge.textContent = isReel ? '9:16 SAFE' : '4:5 PNG';
   els.igCanvas.classList.toggle('is-reel', isReel);
 
-  renderInstagramCard(els.igCanvas, duel, {
-    theme: state.cardTheme,
-    format: state.cardFormat,
-    watermark: state.watermark,
-    plainEnglish: state.plainEnglish,
-    progress: 1,
-  });
-
-  // Voiceover Script (auto-regenerate unless user only toggled visual display)
   if (!keepCustomScript || !state.scriptCustomEdited) {
     const vo = generateVoiceoverScript(duel, state.scriptDur);
     els.scriptTextarea.value = vo.text;
     state.scriptCustomEdited = false;
   }
-  updateScriptMeta();
 
-  // JSON Schema
+  renderInstagramCard(els.igCanvas, duel, {
+    theme: state.cardTheme,
+    format: state.cardFormat,
+    watermark: state.watermark,
+    plainEnglish: state.plainEnglish,
+    scriptText: els.scriptTextarea.value,
+    burnCaptions: state.burnCaptions,
+    progress: 1,
+  });
+
+  updateExportButtons();
   els.schemaPre.textContent = JSON.stringify(duel.schemaPayload, null, 2);
-
   window.__CURRENT_DUEL__ = duel;
 }
 
@@ -387,7 +439,6 @@ function renderPlayerSearchDropdown(query) {
     els.playerSearchResults.innerHTML = '';
     return;
   }
-
   els.playerSearchResults.hidden = false;
   els.playerSearchResults.innerHTML = results
     .map(
@@ -409,35 +460,75 @@ function renderPlayerSearchDropdown(query) {
 
 function toggleVoicePreview() {
   if (!('speechSynthesis' in window)) {
-    showToast('Browser Speech API unavailable — download .txt for your AI voice tool');
+    showToast('Browser speech unavailable — use Mic Record, Upload MP3, or Studio AI Voice');
     return;
   }
-
   if (state.isSpeaking) {
     window.speechSynthesis.cancel();
     state.isSpeaking = false;
-    els.btnVoicePreview.textContent = '🔊 Voice Preview';
+    els.btnVoicePreview.textContent = '🔊 Preview';
     return;
   }
 
-  const text = els.scriptTextarea.value.trim();
-  if (!text) return;
+  const rawText = els.scriptTextarea.value.trim();
+  if (!rawText) return;
 
+  // Apply NBA phonetic pronunciation normalizer before speaking!
+  const spoken = toSpokenText(rawText);
   window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.rate = 1.05;
+  const utter = new SpeechSynthesisUtterance(spoken);
+  const voiceIdx = Number(els.voiceSelect.value);
+  if (!Number.isNaN(voiceIdx) && rankedVoices[voiceIdx]) {
+    utter.voice = rankedVoices[voiceIdx];
+  }
+  utter.rate = 1.03;
+  utter.pitch = 1.0;
   utter.onend = () => {
     state.isSpeaking = false;
-    els.btnVoicePreview.textContent = '🔊 Voice Preview';
+    els.btnVoicePreview.textContent = '🔊 Preview';
   };
   utter.onerror = () => {
     state.isSpeaking = false;
-    els.btnVoicePreview.textContent = '🔊 Voice Preview';
+    els.btnVoicePreview.textContent = '🔊 Preview';
   };
 
   state.isSpeaking = true;
-  els.btnVoicePreview.textContent = '⏹ Stop Voice';
+  els.btnVoicePreview.textContent = '⏹ Stop';
   window.speechSynthesis.speak(utter);
+}
+
+async function toggleMicRecording() {
+  if (state.isRecordingMic && micRecorder) {
+    micRecorder.stop();
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast('Microphone recording unavailable in this browser');
+    return;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    micChunks = [];
+    micRecorder = new MediaRecorder(micStream);
+    micRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) micChunks.push(ev.data);
+    };
+    micRecorder.onstop = () => {
+      const blob = new Blob(micChunks, { type: micRecorder.mimeType || 'audio/webm' });
+      if (micStream) micStream.getTracks().forEach((t) => t.stop());
+      micStream = null;
+      state.isRecordingMic = false;
+      els.btnRecordMic.textContent = '🎙 Record Mic';
+      attachVoiceoverAudio(blob, 'Mic Voiceover');
+      showToast('Mic voiceover attached — will bake right into your MP4!');
+    };
+    micRecorder.start();
+    state.isRecordingMic = true;
+    els.btnRecordMic.textContent = '⏹ Stop Recording';
+    showToast('Recording microphone… read the script above, then click Stop');
+  } catch (err) {
+    showToast(`Mic access denied: ${err.message || 'check browser permission'}`);
+  }
 }
 
 function bindEvents() {
@@ -446,11 +537,17 @@ function bindEvents() {
     render({ keepCustomScript: true });
   });
 
-  // Player Search
-  els.playerSearch.addEventListener('input', (e) => {
-    renderPlayerSearchDropdown(e.target.value);
+  els.captionsCheck.addEventListener('change', (e) => {
+    state.burnCaptions = e.target.checked;
   });
 
+  els.sfxCheck.addEventListener('change', (e) => {
+    state.includeSfx = e.target.checked;
+    updateExportButtons();
+  });
+
+  // Player Search
+  els.playerSearch.addEventListener('input', (e) => renderPlayerSearchDropdown(e.target.value));
   els.playerSearch.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       els.playerSearch.value = '';
@@ -460,27 +557,18 @@ function bindEvents() {
       if (first) first.click();
     }
   });
-
   els.playerSearchResults.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-assign]');
     if (!btn) return;
-    if (btn.dataset.assign === 'a') {
-      state.a = btn.dataset.slug;
-      state.eraA = btn.dataset.era;
-    } else {
-      state.b = btn.dataset.slug;
-      state.eraB = btn.dataset.era;
-    }
+    if (btn.dataset.assign === 'a') { state.a = btn.dataset.slug; state.eraA = btn.dataset.era; }
+    else { state.b = btn.dataset.slug; state.eraB = btn.dataset.era; }
     els.playerSearch.value = '';
     els.playerSearchResults.hidden = true;
     render();
     showToast(`Loaded ${btn.dataset.era} archetype onto Side ${btn.dataset.assign.toUpperCase()}`);
   });
-
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.player-search-wrap')) {
-      els.playerSearchResults.hidden = true;
-    }
+    if (!e.target.closest('.player-search-wrap')) els.playerSearchResults.hidden = true;
   });
 
   els.presetStrip.addEventListener('click', (e) => {
@@ -488,24 +576,12 @@ function bindEvents() {
     if (!btn) return;
     const preset = PRESET_DUELS.find((p) => p.id === btn.dataset.preset);
     if (!preset) return;
-    state.a = preset.a;
-    state.eraA = preset.eraA;
-    state.b = preset.b;
-    state.eraB = preset.eraB;
-    state.split = preset.split;
-    state.tier = preset.tier;
+    Object.assign(state, { a: preset.a, eraA: preset.eraA, b: preset.b, eraB: preset.eraB, split: preset.split, tier: preset.tier });
     render();
   });
 
-  els.selectA.addEventListener('change', (e) => {
-    state.a = e.target.value;
-    render();
-  });
-
-  els.selectB.addEventListener('change', (e) => {
-    state.b = e.target.value;
-    render();
-  });
+  els.selectA.addEventListener('change', (e) => { state.a = e.target.value; render(); });
+  els.selectB.addEventListener('change', (e) => { state.b = e.target.value; render(); });
 
   const handleEraClick = (e) => {
     const btn = e.target.closest('[data-era]');
@@ -528,80 +604,34 @@ function bindEvents() {
     const archA = pick(ARCHETYPES);
     let archB = pick(ARCHETYPES);
     if (archB.slug === archA.slug) archB = pick(ARCHETYPES);
-    state.a = archA.slug;
-    state.b = archB.slug;
-    state.eraA = pick(ERAS).id;
-    state.eraB = pick(ERAS).id;
+    state.a = archA.slug; state.b = archB.slug;
+    state.eraA = pick(ERAS).id; state.eraB = pick(ERAS).id;
     render();
   });
 
-  els.splitToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-split]');
-    if (!btn) return;
-    state.split = btn.dataset.split;
-    render();
-  });
-
-  els.tierToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-tier]');
-    if (!btn) return;
-    state.tier = btn.dataset.tier;
-    render();
-  });
-
-  els.tableModeToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-mode]');
-    if (!btn) return;
-    state.tableMode = btn.dataset.mode;
-    render({ keepCustomScript: true });
-  });
-
-  els.tmDirToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-dir]');
-    if (!btn) return;
-    state.tmDir = btn.dataset.dir;
-    render({ keepCustomScript: true });
-  });
-
-  els.cardFormatToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-format]');
-    if (!btn) return;
-    state.cardFormat = btn.dataset.format;
-    render({ keepCustomScript: true });
-  });
-
-  els.cardThemeToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-theme]');
-    if (!btn) return;
-    state.cardTheme = btn.dataset.theme;
-    render({ keepCustomScript: true });
-  });
-
-  els.watermarkCheck.addEventListener('change', (e) => {
-    state.watermark = e.target.checked;
-    render({ keepCustomScript: true });
-  });
-
+  els.splitToggle.addEventListener('click', (e) => { const b = e.target.closest('[data-split]'); if (b) { state.split = b.dataset.split; render(); } });
+  els.tierToggle.addEventListener('click', (e) => { const b = e.target.closest('[data-tier]'); if (b) { state.tier = b.dataset.tier; render(); } });
+  els.tableModeToggle.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { state.tableMode = b.dataset.mode; render({ keepCustomScript: true }); } });
+  els.tmDirToggle.addEventListener('click', (e) => { const b = e.target.closest('[data-dir]'); if (b) { state.tmDir = b.dataset.dir; render({ keepCustomScript: true }); } });
+  els.cardFormatToggle.addEventListener('click', (e) => { const b = e.target.closest('[data-format]'); if (b) { state.cardFormat = b.dataset.format; render({ keepCustomScript: true }); } });
+  els.cardThemeToggle.addEventListener('click', (e) => { const b = e.target.closest('[data-theme]'); if (b) { state.cardTheme = b.dataset.theme; render({ keepCustomScript: true }); } });
+  els.watermarkCheck.addEventListener('change', (e) => { state.watermark = e.target.checked; render({ keepCustomScript: true }); });
   els.scriptDurToggle.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-dur]');
-    if (!btn) return;
-    state.scriptDur = Number(btn.dataset.dur);
+    const b = e.target.closest('[data-dur]');
+    if (!b) return;
+    state.scriptDur = Number(b.dataset.dur);
     state.scriptCustomEdited = false;
     render();
   });
-
   els.scriptTextarea.addEventListener('input', () => {
     state.scriptCustomEdited = true;
-    updateScriptMeta();
+    updateExportButtons();
   });
 
-  // Radar axis inspection
   const onAxisEvent = (e) => {
-    const trigger = e.target.closest('[data-axis]');
-    if (!trigger) return;
-    const key = trigger.dataset.axis;
-    if (key !== state.activeAxis) {
-      state.activeAxis = key;
+    const t = e.target.closest('[data-axis]');
+    if (t && t.dataset.axis !== state.activeAxis) {
+      state.activeAxis = t.dataset.axis;
       render({ keepCustomScript: true });
     }
   };
@@ -610,7 +640,7 @@ function bindEvents() {
 
   const downloadCurrentPng = () => {
     const duel = window.__CURRENT_DUEL__;
-    if (!duel) return;
+    if (!duel) return '';
     const suffix = state.cardFormat === 'reel' ? '_9x16' : '_4x5';
     const link = document.createElement('a');
     link.download = `${duel.duel_id}${suffix}.png`;
@@ -619,41 +649,49 @@ function bindEvents() {
     return `${duel.duel_id}${suffix}.png`;
   };
 
-  // Download PNG + Script bundle
   els.btnDownloadBundle.addEventListener('click', () => {
     const duel = window.__CURRENT_DUEL__;
     if (!duel) return;
     const pngName = downloadCurrentPng();
     const scriptName = `${duel.duel_id}_${state.scriptDur}s_script.txt`;
-    setTimeout(() => {
-      downloadText(els.scriptTextarea.value.trim() + '\n', scriptName);
-    }, 220);
+    setTimeout(() => downloadText(els.scriptTextarea.value.trim() + '\n', scriptName), 220);
     showToast(`Downloaded ${pngName} + ${scriptName}`);
   });
 
-  // PNG only
   els.btnDownloadPng.addEventListener('click', () => {
     const pngName = downloadCurrentPng();
     if (pngName) showToast(`Downloaded ${pngName}`);
   });
 
-  // Preview 6s motion choreography on canvas
+  // Preview high-energy motion (with captions + attached audio if loaded!)
   els.btnPreviewAnim.addEventListener('click', () => {
     const duel = window.__CURRENT_DUEL__;
-    if (!duel || state.isRecording) return;
+    if (!duel || state.isRecordingVideo) return;
     if (stopAnimPreview) {
       stopAnimPreview();
       stopAnimPreview = null;
+      els.attachedAudioPlayer.pause();
+      els.attachedAudioPlayer.currentTime = 0;
       els.btnPreviewAnim.textContent = '▶ Preview Motion';
       return;
     }
+
+    let previewSec = 8;
+    if (state.attachedAudioBlob && els.attachedAudioPlayer.duration && Number.isFinite(els.attachedAudioPlayer.duration)) {
+      previewSec = Math.max(6, els.attachedAudioPlayer.duration + 0.6);
+      els.attachedAudioPlayer.currentTime = 0;
+      els.attachedAudioPlayer.play().catch(() => {});
+    }
+
     els.btnPreviewAnim.textContent = '⏹ Stop Preview';
     stopAnimPreview = playCardAnimation(els.igCanvas, duel, {
       theme: state.cardTheme,
       format: state.cardFormat,
       watermark: state.watermark,
       plainEnglish: state.plainEnglish,
-      durationSec: 6,
+      scriptText: els.scriptTextarea.value,
+      burnCaptions: state.burnCaptions,
+      durationSec: previewSec,
       onDone: () => {
         stopAnimPreview = null;
         els.btnPreviewAnim.textContent = '▶ Preview Motion';
@@ -661,18 +699,20 @@ function bindEvents() {
     });
   });
 
-  // Export 15s / 20s Animated Reel Video (.webm)
+  // Export MP4 (or WebM fallback) with Muxed Audio + Kinetic Captions!
   els.btnExportVideo.addEventListener('click', async () => {
     const duel = window.__CURRENT_DUEL__;
-    if (!duel || state.isRecording) return;
+    if (!duel || state.isRecordingVideo) return;
     if (stopAnimPreview) {
       stopAnimPreview();
       stopAnimPreview = null;
+      els.btnPreviewAnim.textContent = '▶ Preview Motion';
     }
-    const videoSec = state.scriptDur === 30 ? 20 : 15;
-    state.isRecording = true;
+
+    const baseSec = state.scriptDur === 30 ? 20 : 15;
+    state.isRecordingVideo = true;
     els.btnExportVideo.disabled = true;
-    els.btnExportVideo.textContent = `Recording 0s / ${videoSec}s…`;
+    els.btnExportVideo.textContent = `Rendering & muxing audio…`;
 
     try {
       const result = await recordReelVideo(els.igCanvas, duel, {
@@ -680,27 +720,101 @@ function bindEvents() {
         format: state.cardFormat,
         watermark: state.watermark,
         plainEnglish: state.plainEnglish,
-        durationSec: videoSec,
+        scriptText: els.scriptTextarea.value,
+        burnCaptions: state.burnCaptions,
+        audioBlob: state.attachedAudioBlob,
+        includeSfx: state.includeSfx,
+        durationSec: baseSec,
         onProgress: (elapsed, total) => {
-          els.btnExportVideo.textContent = `Recording ${Math.ceil(elapsed)}s / ${total}s…`;
+          els.btnExportVideo.textContent = `Recording ${Math.ceil(elapsed)}s / ${Math.round(total)}s…`;
         },
       });
-      const suffix = state.cardFormat === 'reel' ? '_reel_9x16' : '_post_4x5';
-      const filename = `${duel.duel_id}${suffix}_${videoSec}s.${result.ext}`;
+      const suffix = state.cardFormat === 'reel' ? '_9x16' : '_4x5';
+      const filename = `${duel.duel_id}${suffix}_${Math.round(result.durationSec)}s.${result.ext}`;
       downloadBlob(result.blob, filename);
-      showToast(`Exported ${filename} — drop your audio track on top!`);
+      const audioDesc = result.hasVoiceover
+        ? 'with Voiceover + SFX'
+        : result.hasSfx
+          ? 'with Reel SFX Beat'
+          : 'silent';
+      showToast(`Exported ${filename} (${audioDesc})`);
     } catch (err) {
-      showToast(err.message || 'Video export unsupported in this browser');
+      showToast(err.message || 'Video export failed in this browser');
     } finally {
-      state.isRecording = false;
+      state.isRecordingVideo = false;
       els.btnExportVideo.disabled = false;
-      updateScriptMeta();
+      updateExportButtons();
     }
   });
 
-  // Voiceover Script buttons
+  // Voice Preview + Mic + File Upload + Studio AI Voice
   els.btnVoicePreview.addEventListener('click', toggleVoicePreview);
+  els.btnRecordMic.addEventListener('click', toggleMicRecording);
 
+  els.inputAudioFile.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    attachVoiceoverAudio(file, file.name.slice(0, 22));
+    showToast(`Attached ${file.name} — ready to bake into your MP4!`);
+    e.target.value = '';
+  });
+
+  els.btnDownloadAudio.addEventListener('click', () => {
+    const duel = window.__CURRENT_DUEL__;
+    if (!state.attachedAudioBlob || !duel) return;
+    const ext = state.attachedAudioBlob.type.includes('mpeg') ? 'mp3' : 'webm';
+    downloadBlob(state.attachedAudioBlob, `${duel.duel_id}_voiceover.${ext}`);
+  });
+
+  els.btnClearAudio.addEventListener('click', () => {
+    clearVoiceoverAudio();
+    showToast('Removed voiceover track');
+  });
+
+  // Studio AI Voice provider switch + localStorage key persistence
+  const savedProvider = localStorage.getItem('aa_tts_provider');
+  const savedKey = localStorage.getItem('aa_tts_key');
+  if (savedProvider) els.ttsProvider.value = savedProvider;
+  if (savedKey) els.ttsApiKey.value = savedKey;
+
+  const syncProviderUI = () => {
+    const isEleven = els.ttsProvider.value === 'elevenlabs';
+    els.ttsVoiceOpenai.hidden = isEleven;
+    els.ttsVoiceEleven.hidden = !isEleven;
+    localStorage.setItem('aa_tts_provider', els.ttsProvider.value);
+  };
+  syncProviderUI();
+  els.ttsProvider.addEventListener('change', syncProviderUI);
+  els.ttsApiKey.addEventListener('input', () => {
+    localStorage.setItem('aa_tts_key', els.ttsApiKey.value);
+  });
+
+  els.btnGenerateAiVoice.addEventListener('click', async () => {
+    const provider = els.ttsProvider.value;
+    const voice = provider === 'elevenlabs' ? els.ttsVoiceEleven.value : els.ttsVoiceOpenai.value;
+    const apiKey = els.ttsApiKey.value.trim();
+    const text = els.scriptTextarea.value.trim();
+    if (!apiKey) {
+      showToast('Paste your OpenAI or ElevenLabs API key first');
+      return;
+    }
+
+    els.btnGenerateAiVoice.disabled = true;
+    els.btnGenerateAiVoice.textContent = 'Generating Studio Human Voice…';
+    try {
+      const mp3Blob = await generateStudioAudio({ provider, apiKey, voice, text });
+      attachVoiceoverAudio(mp3Blob, `Studio AI (${provider})`);
+      els.attachedAudioPlayer.play().catch(() => {});
+      showToast('Human AI MP3 ready & attached — click Export MP4 Reel!');
+    } catch (err) {
+      showToast(err.message || 'AI voice generation failed');
+    } finally {
+      els.btnGenerateAiVoice.disabled = false;
+      els.btnGenerateAiVoice.textContent = '✨ Generate Human Voice & Attach to MP4';
+    }
+  });
+
+  // Script & Share buttons
   els.btnCopyScript.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(els.scriptTextarea.value.trim());
@@ -724,12 +838,10 @@ function bindEvents() {
     const words = els.scriptTextarea.value.trim().split(/\s+/).filter(Boolean).length;
     const estSec = Math.max(10, Math.round(words / 2.55));
     const srt = generateSrtFromScript(els.scriptTextarea.value, estSec);
-    const filename = `${duel.duel_id}_captions.srt`;
-    downloadText(srt, filename, 'application/x-subrip;charset=utf-8');
-    showToast(`Downloaded timed captions (${filename})`);
+    downloadText(srt, `${duel.duel_id}_captions.srt`, 'application/x-subrip;charset=utf-8');
+    showToast(`Downloaded timed captions (${duel.duel_id}_captions.srt)`);
   });
 
-  // Copy Deep Link & JSON
   els.btnCopyLink.addEventListener('click', async () => {
     const duel = window.__CURRENT_DUEL__;
     if (!duel) return;
@@ -755,13 +867,16 @@ function bindEvents() {
 }
 
 populateSelects();
+loadBrowserVoices();
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
+}
 bindEvents();
 render();
 
-// Re-render canvas once Google Fonts load so text measurements match final glyph widths
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => {
-    if (!state.isRecording && !stopAnimPreview) {
+    if (!state.isRecordingVideo && !stopAnimPreview) {
       render({ keepCustomScript: true });
     }
   });

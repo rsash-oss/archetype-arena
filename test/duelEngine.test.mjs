@@ -10,6 +10,7 @@ import {
   generateSrtFromScript,
 } from '../src/engine/duelEngine.js';
 import { wrapTextBounded } from '../src/render/cardCanvas.js';
+import { toSpokenText, rankBrowserVoices } from '../src/engine/speechEngine.js';
 
 test('dataset includes 12 NBA archetypes across all 4 eras', () => {
   assert.equal(ARCHETYPES.length, 12);
@@ -142,3 +143,32 @@ test('wrapTextBounded keeps all 48 cohort exemplar lists within card column boun
     }
   }
 });
+
+test('toSpokenText fixes tricky NBA names, decades, and stat abbreviations', () => {
+  const sample = "90s Two-Way Wings vs 2020s Stretch Fives like Nikola Jokić and Kawhi Leonard: 3.3x steals, 4.2x 3PA rate, 24.1 PTS/100, 104 DRtg.";
+  const spoken = toSpokenText(sample);
+  assert.match(spoken, /nineties/i);
+  assert.match(spoken, /twenty twenties/i);
+  assert.match(spoken, /Nee-ko-lah Yo-kitch/);
+  assert.match(spoken, /Kuh-wye Leonard/);
+  assert.match(spoken, /3\.3 times/);
+  assert.match(spoken, /three-point attempt rate/);
+  assert.match(spoken, /points per hundred possessions/);
+  assert.match(spoken, /defensive rating/);
+});
+
+test('rankBrowserVoices prioritizes Natural/Neural/Google English voices over robotic ones', () => {
+  const mockVoices = [
+    { name: 'espeak English', lang: 'en-US' },
+    { name: 'Zarvox', lang: 'en-US' },
+    { name: 'Microsoft Andrew Online (Natural)', lang: 'en-US' },
+    { name: 'Google US English', lang: 'en-US' },
+    { name: 'French Voice', lang: 'fr-FR' },
+  ];
+  const ranked = rankBrowserVoices(mockVoices);
+  assert.equal(ranked.length, 4);
+  assert.equal(ranked[0].name, 'Microsoft Andrew Online (Natural)');
+  assert.equal(ranked[1].name, 'Google US English');
+  assert.equal(ranked[ranked.length - 1].name, 'Zarvox');
+});
+

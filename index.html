@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Archetype Arena — Cross-Era NBA Player Archetype Duels</title>
-  <meta name="description" content="Compare NBA player archetypes across eras with pace-adjusted percentiles, dual radar charts, 15s Reel voiceover scripts, and 1080x1350 / 1080x1920 social exports." />
+  <meta name="description" content="Compare NBA player archetypes across eras with pace-adjusted radar charts, 15s Reel scripts, human voiceover muxing, and 9:16 MP4 / PNG exports." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -15,11 +15,11 @@
     <header class="site-header">
       <div class="brand-group">
         <h1 class="brand-title">Archetype Arena</h1>
-        <p class="brand-sub">Cross-era NBA playstyle duels — pace-adjusted radar charts, 15s Reel scripts &amp; social exports.</p>
+        <p class="brand-sub">Cross-era NBA playstyle duels — radar charts, 15s Reel scripts &amp; 9:16 MP4 / PNG exports.</p>
       </div>
       <div class="header-right">
-        <label class="plain-toggle-pill" title="Replace basketball stat abbreviations with plain-English labels">
-          <input type="checkbox" id="plain-english-check" />
+        <label class="plain-toggle-pill" title="Show beginner-friendly skill labels instead of NBA stat abbreviations">
+          <input type="checkbox" id="plain-english-check" checked />
           <span>Plain-English Labels</span>
         </label>
         <div class="sport-switch" role="tablist" aria-label="Sport">
@@ -34,7 +34,6 @@
     <nav id="preset-strip" class="preset-strip" aria-label="Featured archetype duels"></nav>
 
     <section class="builder-panel" aria-label="Duel builder">
-      <!-- Quick Player Name Lookup (#4) -->
       <div class="player-search-wrap">
         <div class="player-search-row">
           <span class="search-kicker">Find by Player</span>
@@ -100,7 +99,7 @@
     <main class="stage-grid">
       <section class="panel-card" aria-label="Archetype comparison radar, metrics, and era time-machine">
         <div class="panel-header">
-          <h2 id="radar-heading" class="panel-title">Era-Adjusted Radar Profile</h2>
+          <h2 id="radar-heading" class="panel-title">6-Skill Comparison Radar (Outward = Stronger)</h2>
           <span id="duel-score-label" class="panel-meta"></span>
         </div>
 
@@ -116,11 +115,11 @@
 
         <div class="metric-table-wrap">
           <div class="metric-table-head">
-            <h3 id="table-heading" class="panel-title" style="font-size:0.95rem;">Pace-Adjusted Breakdown</h3>
+            <h3 id="table-heading" class="panel-title" style="font-size:0.95rem;">Skill-by-Skill Breakdown (Adjusted for Game Speed)</h3>
             <div id="table-mode-toggle" class="segmented">
-              <button type="button" class="seg-btn is-active" data-mode="raw">Per-100</button>
-              <button type="button" class="seg-btn" data-mode="percentile">Percentile</button>
-              <button type="button" class="seg-btn" data-mode="zscore">Z-Score</button>
+              <button type="button" class="seg-btn is-active" data-mode="raw">Per 100 Turns</button>
+              <button type="button" class="seg-btn" data-mode="percentile">Era Rank</button>
+              <button type="button" class="seg-btn" data-mode="zscore">vs Era Avg</button>
             </div>
           </div>
           <table class="metric-table">
@@ -136,7 +135,6 @@
           </table>
         </div>
 
-        <!-- Era Time-Machine Simulator (#5) -->
         <div class="timemachine-box" aria-label="Era Time-Machine projection">
           <div class="timemachine-head">
             <div>
@@ -153,16 +151,16 @@
         </div>
       </section>
 
-      <aside class="panel-card ig-preview-wrap" aria-label="Social graphic, Reel video, and voiceover script export">
+      <aside class="panel-card ig-preview-wrap" aria-label="9:16 Reels video, PNG graphic, and human voiceover studio">
         <div class="panel-header" style="margin-bottom:0;">
-          <h2 id="export-heading" class="panel-title">Instagram Card (1080×1350)</h2>
-          <span id="export-ratio-badge" class="panel-meta">4:5 PNG</span>
+          <h2 id="export-heading" class="panel-title">Reels / Shorts Card (1080×1920)</h2>
+          <span id="export-ratio-badge" class="panel-meta">9:16 SAFE</span>
         </div>
 
         <div class="ig-controls">
-          <div id="card-format-toggle" class="segmented" title="Choose Instagram Post (4:5) or Reels/Shorts (9:16 safe-zone)">
-            <button type="button" class="seg-btn is-active" data-format="post">4:5 Post</button>
-            <button type="button" class="seg-btn" data-format="reel">9:16 Reel</button>
+          <div id="card-format-toggle" class="segmented" title="Choose 9:16 Reels/Shorts (default) or 4:5 IG Post">
+            <button type="button" class="seg-btn is-active" data-format="reel">9:16 Reel</button>
+            <button type="button" class="seg-btn" data-format="post">4:5 Post</button>
           </div>
           <div id="card-theme-toggle" class="segmented">
             <button type="button" class="seg-btn is-active" data-theme="editorial">Paper</button>
@@ -175,22 +173,33 @@
         </div>
 
         <div class="canvas-frame">
-          <canvas id="ig-card-canvas" width="1080" height="1350"></canvas>
+          <canvas id="ig-card-canvas" class="is-reel" width="1080" height="1920"></canvas>
+        </div>
+
+        <!-- Reel Export Toggles -->
+        <div class="reel-options-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="captions-check" checked />
+            Burn-in kinetic captions
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="sfx-check" checked />
+            Include Reel SFX Beat
+          </label>
         </div>
 
         <div class="cta-stack">
-          <button type="button" id="btn-download-bundle" class="btn-primary">Download PNG + 15s Script</button>
-          <button type="button" id="btn-download-png" class="btn-secondary">PNG Only</button>
+          <button type="button" id="btn-export-video" class="btn-primary">● Export 15s MP4 Reel (with Audio)</button>
           <button type="button" id="btn-preview-anim" class="btn-secondary">▶ Preview Motion</button>
-          <button type="button" id="btn-export-video" class="btn-video">● Export 15s Reel Video (.webm)</button>
+          <button type="button" id="btn-download-bundle" class="btn-secondary">PNG + 15s Script</button>
+          <button type="button" id="btn-download-png" class="btn-secondary">PNG Only</button>
           <button type="button" id="btn-copy-link" class="btn-secondary">Copy Deep Link</button>
-          <button type="button" id="btn-copy-json" class="btn-secondary">Copy Duel JSON</button>
         </div>
 
         <div id="toast-status" class="toast-status" role="status" aria-live="polite"></div>
 
-        <!-- 15-20s / 30s Voiceover Script & SRT Captions Studio -->
-        <section class="script-studio" aria-label="Reel voiceover script and captions">
+        <!-- Voiceover Script + Natural Pronunciation + Audio-to-MP4 Studio -->
+        <section class="script-studio" aria-label="Reel voiceover script, human audio, and captions">
           <div class="script-head">
             <div>
               <div class="script-kicker">Audio / Reel Voiceover Script</div>
@@ -209,11 +218,64 @@
             aria-label="Editable voiceover script"
           ></textarea>
 
+          <!-- Smart Neural Browser Voice Preview (with NBA phonetic fixer) -->
+          <div class="voice-picker-row">
+            <select id="voice-select" class="voice-select" aria-label="Select browser preview voice"></select>
+            <button type="button" id="btn-voice-preview" class="btn-secondary" style="white-space:nowrap;">🔊 Preview</button>
+          </div>
+
+          <!-- Attach Real Human Audio into Exported MP4 -->
+          <div class="audio-mux-box">
+            <div class="audio-mux-head">
+              <span class="script-kicker" style="font-size:0.68rem;">Video Narration Track (Baked into MP4)</span>
+              <span id="audio-track-status" class="audio-pill">SFX Beat Only</span>
+            </div>
+            <div class="audio-source-btns">
+              <button type="button" id="btn-record-mic" class="btn-secondary">🎙 Record Mic</button>
+              <label class="btn-secondary file-upload-btn">
+                ⬆ Upload MP3/WAV
+                <input type="file" id="input-audio-file" accept="audio/*" hidden />
+              </label>
+            </div>
+
+            <div id="attached-audio-bar" class="attached-audio-bar" hidden>
+              <audio id="attached-audio-player" controls class="audio-player"></audio>
+              <div class="attached-audio-actions">
+                <button type="button" id="btn-download-audio" class="mini-assign-btn">Download Audio</button>
+                <button type="button" id="btn-clear-audio" class="mini-assign-btn">✕ Clear</button>
+              </div>
+            </div>
+
+            <!-- Optional Studio Human AI Voice (OpenAI TTS / ElevenLabs, BYOK in browser) -->
+            <details class="studio-tts-details">
+              <summary>✨ Generate Human AI Voice (OpenAI / ElevenLabs)</summary>
+              <div class="studio-tts-body">
+                <p class="studio-tts-note">Generates a studio-quality human MP3 (fixing NBA names like Jokić, Dončić, Kawhi) and attaches it directly to your MP4 export. Key stays in your browser only.</p>
+                <div class="studio-tts-grid">
+                  <select id="tts-provider" class="voice-select" aria-label="AI Voice provider">
+                    <option value="openai">OpenAI TTS (gpt-4o-mini-tts)</option>
+                    <option value="elevenlabs">ElevenLabs (Turbo v2.5)</option>
+                  </select>
+                  <select id="tts-voice-openai" class="voice-select" aria-label="OpenAI voice">
+                    <option value="onyx">Onyx (Deep Broadcast Male)</option>
+                    <option value="ash">Ash (Energetic Creator Male)</option>
+                    <option value="nova">Nova (Natural Upbeat Female)</option>
+                    <option value="coral">Coral (Warm Conversational)</option>
+                    <option value="echo">Echo (Smooth Narrator)</option>
+                  </select>
+                  <input type="text" id="tts-voice-eleven" class="player-search-input" value="pNInz6obpgDQGcFmaJgB" placeholder="ElevenLabs Voice ID" hidden />
+                </div>
+                <input type="password" id="tts-api-key" class="player-search-input" placeholder="Paste OpenAI or ElevenLabs API key…" autocomplete="off" />
+                <button type="button" id="btn-generate-ai-voice" class="btn-video" style="margin-top:2px;">✨ Generate Human Voice &amp; Attach to MP4</button>
+              </div>
+            </details>
+          </div>
+
           <div class="script-actions">
-            <button type="button" id="btn-voice-preview" class="btn-secondary">🔊 Voice Preview</button>
-            <button type="button" id="btn-copy-script" class="btn-secondary">Copy Text</button>
+            <button type="button" id="btn-copy-script" class="btn-secondary">Copy Script</button>
             <button type="button" id="btn-download-txt" class="btn-secondary">Download .txt</button>
             <button type="button" id="btn-download-srt" class="btn-secondary">Download .srt</button>
+            <button type="button" id="btn-copy-json" class="btn-secondary">Copy JSON</button>
           </div>
         </section>
 
