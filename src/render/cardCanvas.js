@@ -136,9 +136,10 @@ function formatOdometerVal(rawStr, factor) {
   const hasPct = rawStr.endsWith('%');
   const num = parseFloat(rawStr);
   if (Number.isNaN(num)) return rawStr;
-  const hasDecimal = rawStr.includes('.');
+  const decMatch = rawStr.match(/\.(\d+)/);
+  const decimals = decMatch ? decMatch[1].length : 0;
   const cur = num * factor;
-  const formatted = hasDecimal ? cur.toFixed(1) : String(Math.round(cur));
+  const formatted = decimals > 0 ? cur.toFixed(decimals) : String(Math.round(cur));
   return hasPct ? `${formatted}%` : formatted;
 }
 
@@ -309,9 +310,11 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   ctx.fillStyle = palette.muted;
   ctx.font = `700 18px ${mono}`;
   ctx.textAlign = 'left';
-  ctx.fillText('ARCHETYPE ARENA  ·  ERA DUEL', padX, headerY);
+  const mastheadText = duel.sportConfig?.masthead || 'ARCHETYPE ARENA  ·  ERA DUEL';
+  ctx.fillText(mastheadText, padX, headerY);
 
-  const splitTag = duel.split === 'playoffs' ? 'PLAYOFFS' : 'REGULAR SEASON';
+  const splitTag = duel.sportConfig?.splitShort?.[duel.split]
+    || (duel.split === 'playoffs' ? 'PLAYOFFS' : 'REGULAR SEASON');
   ctx.textAlign = 'right';
   ctx.fillText(`${splitTag}  ·  ${duel.tier.toUpperCase()}`, W - padX, headerY);
 
@@ -600,36 +603,19 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   // --- Visual Comparison Bar Stat Modules (4 Tiles with Odometer Roll + Bars) ---
   const stripY = radarBoxY + radarBoxH + (isReel ? 20 : 18);
   const stripH = isReel ? 156 : 138;
-  const stripMetrics = [
-    {
-      label: plainEnglish ? 'SCORING' : 'PTS / 100',
-      a: String(duel.sideA.metrics.pts_per_100),
-      b: String(duel.sideB.metrics.pts_per_100),
-      pctA: duel.sideA.radarPercentiles.pts_per_100,
-      pctB: duel.sideB.radarPercentiles.pts_per_100,
-    },
-    {
-      label: plainEnglish ? 'OFFENSE' : 'OFF RATING',
-      a: String(duel.sideA.metrics.ortg),
-      b: String(duel.sideB.metrics.ortg),
-      pctA: duel.sideA.radarPercentiles.ortg,
-      pctB: duel.sideB.radarPercentiles.ortg,
-    },
-    {
-      label: plainEnglish ? 'DEFENSE ↓' : 'DEF RATING',
-      a: String(duel.sideA.metrics.drtg),
-      b: String(duel.sideB.metrics.drtg),
-      pctA: duel.sideA.radarPercentiles.drtg,
-      pctB: duel.sideB.radarPercentiles.drtg,
-    },
-    {
-      label: plainEnglish ? '3-PT RANGE' : '3PA RATE',
-      a: `${duel.sideA.metrics.three_pt_rate}%`,
-      b: `${duel.sideB.metrics.three_pt_rate}%`,
-      pctA: duel.sideA.radarPercentiles.three_pt_rate,
-      pctB: duel.sideB.radarPercentiles.three_pt_rate,
-    },
+  const tileDefs = duel.sportConfig?.cardTileKeys || [
+    { key: 'pts_per_100', label: 'PTS / 100', plain: 'SCORING', suffix: '' },
+    { key: 'ortg', label: 'OFF RATING', plain: 'OFFENSE', suffix: '' },
+    { key: 'drtg', label: 'DEF RATING', plain: 'DEFENSE ↓', suffix: '' },
+    { key: 'three_pt_rate', label: '3PA RATE', plain: '3-PT RANGE', suffix: '%' },
   ];
+  const stripMetrics = tileDefs.map((t) => ({
+    label: plainEnglish ? t.plain : t.label,
+    a: `${duel.sideA.metrics[t.key]}${t.suffix || ''}`,
+    b: `${duel.sideB.metrics[t.key]}${t.suffix || ''}`,
+    pctA: duel.sideA.radarPercentiles[t.key] ?? 50,
+    pctB: duel.sideB.radarPercentiles[t.key] ?? 50,
+  }));
   const tileGap = 14;
   const tileW = (contentW - tileGap * 3) / 4;
 

@@ -1,5 +1,5 @@
-import { ARCHETYPES, ERAS, PRESET_DUELS } from './data/archetypes.js';
 import {
+  getSportConfig,
   buildDuel,
   parseDuelFromQuery,
   searchPlayers,
@@ -23,12 +23,19 @@ import {
   getBestVideoFormat,
 } from './render/cardCanvas.js';
 
-const initialQuery = parseDuelFromQuery(window.location.search);
+const initialQuery = parseDuelFromQuery(window.location.search, 'cricket');
+const initialCfg = getSportConfig(initialQuery.sport);
+const isInitialDefault =
+  initialQuery.a === initialCfg.defaultMatchup.a &&
+  initialQuery.eraA === initialCfg.defaultMatchup.eraA &&
+  initialQuery.b === initialCfg.defaultMatchup.b &&
+  initialQuery.eraB === initialCfg.defaultMatchup.eraB;
+
 const state = {
   ...initialQuery,
-  playerA: '',
-  playerB: '',
-  activeAxis: 'stl_per_100',
+  playerA: isInitialDefault ? (initialCfg.defaultMatchup.playerA || '') : '',
+  playerB: isInitialDefault ? (initialCfg.defaultMatchup.playerB || '') : '',
+  activeAxis: initialCfg.defaultMatchup.activeAxis,
   tableMode: 'raw', // 'raw' | 'percentile' | 'zscore'
   cardTheme: 'broadcast', // DEFAULT: modern Broadcast Dark
   cardFormat: 'reel', // DEFAULT: 9:16 Reels/Shorts (1080x1920)
@@ -55,6 +62,8 @@ let micChunks = [];
 
 const $ = (id) => document.getElementById(id);
 const els = {
+  brandSub: $('brand-sub'),
+  sportSwitch: $('sport-switch'),
   plainEnglishCheck: $('plain-english-check'),
   presetStrip: $('preset-strip'),
   playerSearch: $('player-search'),
@@ -147,13 +156,16 @@ function downloadText(content, filename, mime = 'text/plain;charset=utf-8') {
   downloadBlob(new Blob([content], { type: mime }), filename);
 }
 
-function populateSelects() {
-  const optionsHtml = ARCHETYPES.map(
-    (arch) => `<option value="${arch.slug}">${arch.label} (${arch.roleTag})</option>`
-  ).join('');
+function populateSportSelects() {
+  const cfg = getSportConfig(state.sport);
+  const optionsHtml = cfg.archetypes
+    .map((arch) => `<option value="${arch.slug}">${arch.label} (${arch.roleTag})</option>`)
+    .join('');
   els.selectA.innerHTML = optionsHtml;
   els.selectB.innerHTML = optionsHtml;
+}
 
+function populateVoiceSelects() {
   els.kokoroVoiceSelect.innerHTML = KOKORO_VOICES.map(
     (v) => `<option value="${v.id}">${v.label}</option>`
   ).join('');
@@ -161,6 +173,29 @@ function populateSelects() {
   els.ttsVoiceElevenSelect.innerHTML = ELEVENLABS_VOICES.map(
     (v) => `<option value="${v.id}">${v.label}</option>`
   ).join('');
+}
+
+function switchSport(nextSport) {
+  const cfg = getSportConfig(nextSport);
+  if (cfg.id === state.sport) return;
+
+  state.sport = cfg.id;
+  state.a = cfg.defaultMatchup.a;
+  state.eraA = cfg.defaultMatchup.eraA;
+  state.playerA = cfg.defaultMatchup.playerA || '';
+  state.b = cfg.defaultMatchup.b;
+  state.eraB = cfg.defaultMatchup.eraB;
+  state.playerB = cfg.defaultMatchup.playerB || '';
+  state.activeAxis = cfg.defaultMatchup.activeAxis;
+  state.split = 'regular';
+  state.tier = 'p50';
+  state.scriptCustomEdited = false;
+
+  els.playerSearch.value = '';
+  els.playerSearchResults.hidden = true;
+  populateSportSelects();
+  render();
+  showToast(`Switched to ${cfg.label} Archetype Arena`);
 }
 
 function loadBrowserVoices() {
@@ -233,25 +268,31 @@ function updateExportButtons() {
 }
 
 function renderPresets() {
+  const cfg = getSportConfig(state.sport);
   els.presetStrip.innerHTML =
-    `<span class="preset-label">Trending Face-Offs</span>` +
-    PRESET_DUELS.map((p) => {
-      const active =
-        state.a === p.a &&
-        state.eraA === p.eraA &&
-        state.b === p.b &&
-        state.eraB === p.eraB &&
-        state.split === p.split &&
-        state.tier === p.tier;
-      return `<button type="button" class="preset-chip ${active ? 'is-active' : ''}" data-preset="${p.id}">${p.label}</button>`;
-    }).join('');
+    `<span class="preset-label">${cfg.label} Face-Offs</span>` +
+    cfg.presets
+      .map((p) => {
+        const active =
+          state.a === p.a &&
+          state.eraA === p.eraA &&
+          state.b === p.b &&
+          state.eraB === p.eraB &&
+          state.split === p.split &&
+          state.tier === p.tier;
+        return `<button type="button" class="preset-chip ${active ? 'is-active' : ''}" data-preset="${p.id}">${p.label}</button>`;
+      })
+      .join('');
 }
 
 function renderEraButtons(container, activeEra, side) {
-  container.innerHTML = ERAS.map((era) => {
-    const activeClass = era.id === activeEra ? (side === 'a' ? 'is-active-a' : 'is-active-b') : '';
-    return `<button type="button" class="era-btn ${activeClass}" data-era="${era.id}" data-side="${side}">${era.short}</button>`;
-  }).join('');
+  const cfg = getSportConfig(state.sport);
+  container.innerHTML = cfg.eras
+    .map((era) => {
+      const activeClass = era.id === activeEra ? (side === 'a' ? 'is-active-a' : 'is-active-b') : '';
+      return `<button type="button" class="era-btn ${activeClass}" data-era="${era.id}" data-side="${side}">${era.short}</button>`;
+    })
+    .join('');
 }
 
 function renderStarChips(container, sideData, sideKey) {
@@ -287,14 +328,18 @@ function renderTimeMachine(duel) {
   const sourceSide = state.tmDir === 'a-to-b' ? duel.sideA : duel.sideB;
   const targetEra = state.tmDir === 'a-to-b' ? duel.sideB.era : duel.sideA.era;
   const tm = computeEraTranslation(sourceSide, targetEra);
+  const cfg = duel.sportConfig;
+  const allMetas = [...cfg.metrics, ...cfg.extraMetrics];
 
   els.tmSummary.textContent = tm.summary;
-  const tiles = [
-    { key: 'pts_per_100', label: state.plainEnglish ? 'Scoring' : 'PTS/100', suffix: '' },
-    { key: 'three_pt_rate', label: state.plainEnglish ? '3-Pt Range' : '3PA%', suffix: '%' },
-    { key: 'ortg', label: state.plainEnglish ? 'Offense' : 'ORtg', suffix: '' },
-    { key: 'drtg', label: state.plainEnglish ? 'Lockdown D ↓' : 'DRtg', suffix: '' },
-  ];
+  const tiles = cfg.tmKeys.map((key) => {
+    const meta = allMetas.find((m) => m.key === key) || { short: key, plainShort: key, unit: '' };
+    return {
+      key,
+      label: state.plainEnglish ? (meta.plainShort || meta.short) : meta.short,
+      suffix: meta.unit === '%' ? '%' : '',
+    };
+  });
 
   els.tmGrid.innerHTML = tiles
     .map((t) => {
@@ -321,6 +366,7 @@ function render(options = {}) {
   }
 
   const duel = buildDuel({
+    sport: state.sport,
     a: state.a,
     eraA: state.eraA,
     playerA: state.playerA,
@@ -330,9 +376,20 @@ function render(options = {}) {
     split: state.split,
     tier: state.tier,
   });
+  const cfg = duel.sportConfig;
 
   syncUrl(duel);
   renderPresets();
+
+  if (els.brandSub) els.brandSub.textContent = cfg.subtitle;
+  els.playerSearch.placeholder = cfg.searchPlaceholder;
+  if (els.sportSwitch) {
+    els.sportSwitch.querySelectorAll('[data-sport]').forEach((btn) => {
+      const active = btn.dataset.sport === state.sport;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
 
   els.plainEnglishCheck.checked = state.plainEnglish;
   els.selectA.value = state.a;
@@ -347,21 +404,27 @@ function render(options = {}) {
 
   els.radarHeading.textContent = state.plainEnglish
     ? `${duel.sideA.shortName} vs. ${duel.sideB.shortName} — 6-Skill Radar`
-    : 'Era-Adjusted Radar Profile';
+    : `${cfg.label} Era-Adjusted Radar Profile`;
   els.tableHeading.textContent = state.plainEnglish
-    ? 'Skill-by-Skill Breakdown (Adjusted for Game Speed)'
-    : 'Pace-Adjusted Breakdown';
+    ? (cfg.id === 'cricket' ? 'Skill-by-Skill Breakdown (Normalized Per 100 Balls)' : 'Skill-by-Skill Breakdown (Adjusted for Game Speed)')
+    : (cfg.id === 'cricket' ? 'Era-Normalized Cricket Breakdown' : 'Pace-Adjusted Breakdown');
 
   const modeLabels = state.plainEnglish
-    ? { raw: 'Per 100 Turns', percentile: 'Era Rank', zscore: 'vs Era Avg' }
-    : { raw: 'Per-100', percentile: 'Percentile', zscore: 'Z-Score' };
+    ? { raw: cfg.plainUnitLabel, percentile: 'Era Rank', zscore: 'vs Era Avg' }
+    : { raw: cfg.rawModeLabel, percentile: 'Percentile', zscore: 'Z-Score' };
   els.tableModeToggle.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.textContent = modeLabels[btn.dataset.mode];
     btn.classList.toggle('is-active', btn.dataset.mode === state.tableMode);
   });
 
-  els.splitToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.split === state.split));
-  els.tierToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.tier === state.tier));
+  els.splitToggle.querySelectorAll('.seg-btn').forEach((b) => {
+    if (cfg.splitLabels[b.dataset.split]) b.textContent = cfg.splitLabels[b.dataset.split];
+    b.classList.toggle('is-active', b.dataset.split === state.split);
+  });
+  els.tierToggle.querySelectorAll('.seg-btn').forEach((b) => {
+    if (cfg.tierLabels[b.dataset.tier]) b.textContent = cfg.tierLabels[b.dataset.tier];
+    b.classList.toggle('is-active', b.dataset.tier === state.tier);
+  });
   els.tmDirToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.dir === state.tmDir));
   els.cardFormatToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.format === state.cardFormat));
   els.cardThemeToggle.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.theme === state.cardTheme));
@@ -389,24 +452,7 @@ function render(options = {}) {
   els.colHeadA.textContent = `${duel.sideA.shortName} (${duel.sideA.eraShort})`;
   els.colHeadB.textContent = `${duel.sideB.shortName} (${duel.sideB.eraShort})`;
 
-  const extraRows = [
-    {
-      key: 'ortg', label: 'Off. Rating', short: 'ORtg', plainShort: 'Offense', plainLabel: 'Team Off. Impact',
-      plainDesc: 'Points scored per 100 turns when involved (higher = better)', unit: '',
-      valA: duel.sideA.metrics.ortg, valB: duel.sideB.metrics.ortg,
-      pctA: duel.sideA.radarPercentiles.ortg, pctB: duel.sideB.radarPercentiles.ortg,
-      zA: duel.sideA.zScores.ortg, zB: duel.sideB.zScores.ortg,
-    },
-    {
-      key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Boards Grabbed',
-      plainDesc: 'Missed shots grabbed off the rim per 100 turns', unit: '',
-      valA: duel.sideA.metrics.reb_per_100, valB: duel.sideB.metrics.reb_per_100,
-      pctA: duel.sideA.radarPercentiles.reb_per_100, pctB: duel.sideB.radarPercentiles.reb_per_100,
-      zA: duel.sideA.zScores.reb_per_100, zB: duel.sideB.zScores.reb_per_100,
-    },
-  ];
-
-  els.metricTableBody.innerHTML = [...duel.axisComparison, ...extraRows]
+  els.metricTableBody.innerHTML = [...duel.axisComparison, ...(duel.extraComparison || [])]
     .map((row) => {
       const mainLbl = state.plainEnglish ? (row.plainShort || row.short) : row.short;
       const subLbl = state.plainEnglish ? (row.plainLabel || row.label) : row.label;
@@ -457,7 +503,7 @@ function render(options = {}) {
 }
 
 function renderPlayerSearchDropdown(query) {
-  const results = searchPlayers(query, 6);
+  const results = searchPlayers(query, 6, state.sport);
   if (!results.length) {
     els.playerSearchResults.hidden = true;
     els.playerSearchResults.innerHTML = '';
@@ -547,6 +593,14 @@ async function toggleMicRecording() {
 }
 
 function bindEvents() {
+  if (els.sportSwitch) {
+    els.sportSwitch.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sport]');
+      if (!btn) return;
+      switchSport(btn.dataset.sport);
+    });
+  }
+
   els.plainEnglishCheck.addEventListener('change', (e) => {
     state.plainEnglish = e.target.checked;
     render({ keepCustomScript: true });
@@ -590,7 +644,8 @@ function bindEvents() {
   els.presetStrip.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-preset]');
     if (!btn) return;
-    const p = PRESET_DUELS.find((x) => x.id === btn.dataset.preset);
+    const cfg = getSportConfig(state.sport);
+    const p = cfg.presets.find((x) => x.id === btn.dataset.preset);
     if (!p) return;
     Object.assign(state, {
       a: p.a, eraA: p.eraA, playerA: p.playerA || '',
@@ -631,12 +686,13 @@ function bindEvents() {
   });
 
   els.btnRandom.addEventListener('click', () => {
+    const cfg = getSportConfig(state.sport);
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-    const archA = pick(ARCHETYPES);
-    let archB = pick(ARCHETYPES);
-    if (archB.slug === archA.slug) archB = pick(ARCHETYPES);
+    const archA = pick(cfg.archetypes);
+    let archB = pick(cfg.archetypes);
+    if (archB.slug === archA.slug) archB = pick(cfg.archetypes);
     state.a = archA.slug; state.b = archB.slug;
-    state.eraA = pick(ERAS).id; state.eraB = pick(ERAS).id;
+    state.eraA = pick(cfg.eras).id; state.eraB = pick(cfg.eras).id;
     state.playerA = ''; state.playerB = '';
     render();
   });
@@ -933,7 +989,8 @@ function bindEvents() {
   });
 }
 
-populateSelects();
+populateSportSelects();
+populateVoiceSelects();
 loadBrowserVoices();
 if ('speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = loadBrowserVoices;

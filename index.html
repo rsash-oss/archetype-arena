@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Archetype Arena — Cross-Era NBA Player &amp; Playstyle Duels</title>
-  <meta name="description" content="Pit trending NBA stars against legends across eras with pace-adjusted radar charts, Free in-browser Kokoro AI voiceovers, and 9:16 MP4 / PNG sports broadcast cards." />
+  <title>Archetype Arena — Cross-Era Cricket &amp; NBA Player Duels</title>
+  <meta name="description" content="Pit trending Cricket and NBA stars against legends across eras with pace-adjusted radar charts, Free in-browser Kokoro AI voiceovers, and 9:16 MP4 / PNG broadcast cards." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -15,23 +15,21 @@
     <header class="site-header">
       <div class="brand-group">
         <h1 class="brand-title">Archetype Arena</h1>
-        <p class="brand-sub">Trending NBA stars vs. legends across eras — radar charts, Free AI voiceovers &amp; 9:16 MP4 Reels.</p>
+        <p id="brand-sub" class="brand-sub">Trending cricket stars vs. legends across eras — radar charts, Free AI voiceovers &amp; 9:16 MP4 Reels.</p>
       </div>
       <div class="header-right">
-        <label class="plain-toggle-pill" title="Show beginner-friendly skill labels instead of NBA stat abbreviations">
+        <label class="plain-toggle-pill" title="Show beginner-friendly skill labels instead of stat abbreviations">
           <input type="checkbox" id="plain-english-check" checked />
           <span>Plain-English Labels</span>
         </label>
-        <div class="sport-switch" role="tablist" aria-label="Sport">
-          <button type="button" class="sport-tab is-active" role="tab" aria-selected="true">NBA (v1)</button>
-          <button type="button" class="sport-tab" role="tab" aria-selected="false" disabled title="Scheduled for v1.1 after NBA archetype validation">
-            Cricket <span class="soon-tag">v1.1</span>
-          </button>
+        <div id="sport-switch" class="sport-switch" role="tablist" aria-label="Sport">
+          <button type="button" class="sport-tab is-active" data-sport="cricket" role="tab" aria-selected="true">Cricket</button>
+          <button type="button" class="sport-tab" data-sport="nba" role="tab" aria-selected="false">NBA</button>
         </div>
       </div>
     </header>
 
-    <nav id="preset-strip" class="preset-strip" aria-label="Trending NBA player face-offs"></nav>
+    <nav id="preset-strip" class="preset-strip" aria-label="Trending player face-offs"></nav>
 
     <section class="builder-panel" aria-label="Duel builder">
       <div class="player-search-wrap">
@@ -41,9 +39,9 @@
             type="search"
             id="player-search"
             class="player-search-input"
-            placeholder="Search any star (e.g., Wemby, Ant, SGA, Cooper Flagg, Jordan, Kobe, Jokic, Luka)…"
+            placeholder="Search any star (Sachin, Bumrah, Kohli, SKY, Dhoni, Abhishek, Rashid, Warne)…"
             autocomplete="off"
-            aria-label="Search NBA player to load as headliner"
+            aria-label="Search player to load as headliner"
           />
         </div>
         <div id="player-search-results" class="player-search-results" hidden></div>

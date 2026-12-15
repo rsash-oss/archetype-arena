@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARCHETYPES, ERAS } from '../src/data/archetypes.js';
+import { CRICKET_ARCHETYPES, CRICKET_ERAS } from '../src/data/cricketArchetypes.js';
 import {
   buildDuel,
   parseDuelFromQuery,
@@ -68,11 +69,19 @@ test('playoffs and cohort tier modifiers adjust metrics deterministically', () =
 
 test('parseDuelFromQuery validates and falls back cleanly', () => {
   const parsed = parseDuelFromQuery('?a=floor-general-pg&eraA=2000s&b=invalid&eraB=2020s&split=playoffs&tier=p75');
+  assert.equal(parsed.sport, 'nba');
   assert.equal(parsed.a, 'floor-general-pg');
   assert.equal(parsed.eraA, '2000s');
   assert.equal(parsed.b, 'stretch-five');
   assert.equal(parsed.split, 'playoffs');
   assert.equal(parsed.tier, 'p75');
+
+  const defaultParsed = parseDuelFromQuery('');
+  assert.equal(defaultParsed.sport, 'cricket');
+  assert.equal(defaultParsed.a, 'anchor-batter');
+  assert.equal(defaultParsed.eraA, '1990s');
+  assert.equal(defaultParsed.b, 'death-specialist');
+  assert.equal(defaultParsed.eraB, '2020s');
 });
 
 test('player quick-search handles accents, nicknames, and exact names', () => {
@@ -193,4 +202,120 @@ test('rankBrowserVoices prioritizes Natural/Neural/Google English voices over ro
   assert.equal(ranked[1].name, 'Google US English');
   assert.equal(ranked[ranked.length - 1].name, 'Zarvox');
 });
+
+// ======================== CRICKET MULTI-SPORT TESTS ========================
+
+test('Cricket dataset includes 12 archetypes across all 4 eras with healthy cohorts', () => {
+  assert.equal(CRICKET_ARCHETYPES.length, 12);
+  for (const arch of CRICKET_ARCHETYPES) {
+    for (const era of CRICKET_ERAS) {
+      const e = arch.eras[era.id];
+      assert.ok(e, `Missing cricket era ${era.id} for ${arch.slug}`);
+      assert.ok(e.cohort_size >= 15, `Cricket cohort too small for ${arch.slug} ${era.id}`);
+      assert.ok(e.exemplars.length >= 3, `Need >= 3 cricket exemplars for ${arch.slug} ${era.id}`);
+    }
+  }
+});
+
+test('Cricket flagship duel builds Sachin (1990s) vs Bumrah (2020s) with full schema & extra rows', () => {
+  const duel = buildDuel({
+    sport: 'cricket',
+    a: 'anchor-batter',
+    eraA: '1990s',
+    playerA: 'Sachin Tendulkar',
+    b: 'death-specialist',
+    eraB: '2020s',
+    playerB: 'Jasprit Bumrah',
+    split: 'regular',
+    tier: 'p50',
+  });
+
+  assert.equal(duel.sport, 'Cricket');
+  assert.equal(duel.sportId, 'cricket');
+  assert.equal(duel.sideA.headliner, 'Sachin Tendulkar');
+  assert.equal(duel.sideB.headliner, 'Jasprit Bumrah');
+  assert.equal(duel.axisComparison.length, 6);
+  assert.equal(duel.extraComparison.length, 2);
+  assert.ok(duel.sideA.ovr >= 78 && duel.sideA.ovr <= 99);
+  assert.ok(duel.sideB.ovr >= 78 && duel.sideB.ovr <= 99);
+  assert.ok(duel.sideA.metrics.sr_per_100 > duel.sideB.metrics.sr_per_100);
+  assert.ok(duel.sideB.metrics.wkts_per_100 > duel.sideA.metrics.wkts_per_100);
+  assert.match(duel.deep_link, /sport=cricket/);
+});
+
+test('Cricket Era Time-Machine projects 1990s batter into 2020s T20 scoring conditions', () => {
+  const duel = buildDuel({
+    sport: 'cricket',
+    a: 'anchor-batter',
+    eraA: '1990s',
+    playerA: 'Sachin Tendulkar',
+    b: 'death-specialist',
+    eraB: '2020s',
+    playerB: 'Jasprit Bumrah',
+  });
+  const tm = computeEraTranslation(duel.sideA, '2020s');
+  assert.equal(tm.sameEra, false);
+  assert.ok(tm.projected.sr_per_100 > duel.sideA.metrics.sr_per_100);
+  assert.ok(tm.projected.boundary_pct > duel.sideA.metrics.boundary_pct);
+  assert.match(tm.summary, /2020s T20-era scoring conditions/);
+});
+
+test('Cricket player quick-search finds trending 2025-26 stars & nicknames', () => {
+  const bumrah = searchPlayers('Boom', 6, 'cricket');
+  assert.ok(bumrah.some((r) => r.player === 'Jasprit Bumrah' && r.era === '2020s'));
+
+  const sky = searchPlayers('SKY', 6, 'cricket');
+  assert.ok(sky.some((r) => r.player === 'Suryakumar Yadav'));
+
+  const kohli = searchPlayers('King Kohli', 6, 'cricket');
+  assert.ok(kohli.some((r) => r.player === 'Virat Kohli'));
+
+  const abhishek = searchPlayers('Abhishek', 6, 'cricket');
+  assert.ok(abhishek.some((r) => r.player === 'Abhishek Sharma' && r.era === '2020s'));
+});
+
+test('Cricket voiceover script and toSpokenText pronounce cricket names and stats cleanly', () => {
+  const duel = buildDuel({
+    sport: 'cricket',
+    a: 'anchor-batter',
+    eraA: '1990s',
+    playerA: 'Sachin Tendulkar',
+    b: 'death-specialist',
+    eraB: '2020s',
+    playerB: 'Jasprit Bumrah',
+  });
+  const vo15 = generateVoiceoverScript(duel, 15);
+  assert.match(vo15.text, /Sachin Tendulkar/);
+  assert.match(vo15.text, /Jasprit Bumrah/);
+  assert.match(vo15.text, /Did you know\?/i);
+
+  const spoken = toSpokenText('Sachin Tendulkar vs Jasprit Bumrah and Suryakumar Yadav: 145 SR, 6.95 ECON, 22% BDRY%, 4.2 WKT/100 in T20 IPL.');
+  assert.match(spoken, /Suh-chin Ten-dool-kar/);
+  assert.match(spoken, /Juss-preet Boom-rah/);
+  assert.match(spoken, /Soor-yah-koo-mar Yah-duv/);
+  assert.match(spoken, /strike rate/i);
+  assert.match(spoken, /economy rate/i);
+  assert.match(spoken, /boundary percentage/i);
+  assert.match(spoken, /T-twenty/i);
+});
+
+test('wrapTextBounded keeps all 48 Cricket cohort exemplar lists within card column bounds', () => {
+  const fakeCtx = { measureText: (s) => ({ width: s.length * 10.5 }) };
+  const maxWidth = 374;
+
+  for (const arch of CRICKET_ARCHETYPES) {
+    for (const era of CRICKET_ERAS) {
+      const text = arch.eras[era.id].exemplars.slice(0, 3).join(' · ');
+      const lines = wrapTextBounded(fakeCtx, text, maxWidth, 2);
+      assert.ok(lines.length <= 2, `Too many lines for cricket ${arch.slug} ${era.id}`);
+      for (const ln of lines) {
+        assert.ok(
+          fakeCtx.measureText(ln).width <= maxWidth,
+          `Line overflowed (${ln}) for cricket ${arch.slug} ${era.id}`
+        );
+      }
+    }
+  }
+});
+
 
