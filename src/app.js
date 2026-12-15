@@ -8,8 +8,11 @@ import {
   generateSrtFromScript,
 } from './engine/duelEngine.js';
 import {
+  KOKORO_VOICES,
+  ELEVENLABS_VOICES,
   toSpokenText,
   rankBrowserVoices,
+  generateFreeNeuralVoice,
   generateStudioAudio,
 } from './engine/speechEngine.js';
 import { renderRadarSvg } from './render/radarSvg.js';
@@ -20,18 +23,21 @@ import {
   getBestVideoFormat,
 } from './render/cardCanvas.js';
 
+const initialQuery = parseDuelFromQuery(window.location.search);
 const state = {
-  ...parseDuelFromQuery(window.location.search),
+  ...initialQuery,
+  playerA: '',
+  playerB: '',
   activeAxis: 'stl_per_100',
   tableMode: 'raw', // 'raw' | 'percentile' | 'zscore'
-  cardTheme: 'editorial', // 'editorial' | 'broadcast'
+  cardTheme: 'broadcast', // DEFAULT: modern Broadcast Dark
   cardFormat: 'reel', // DEFAULT: 9:16 Reels/Shorts (1080x1920)
   watermark: true,
   plainEnglish: true, // DEFAULT: Plain-English Labels ON
   burnCaptions: true,
   includeSfx: true,
-  tmDir: 'a-to-b', // 'a-to-b' | 'b-to-a'
-  scriptDur: 15, // 15 | 30
+  tmDir: 'a-to-b',
+  scriptDur: 15,
   scriptCustomEdited: false,
   isRecordingVideo: false,
   isRecordingMic: false,
@@ -57,10 +63,10 @@ const els = {
   selectB: $('select-b'),
   erasA: $('eras-a'),
   erasB: $('eras-b'),
+  starsA: $('stars-a'),
+  starsB: $('stars-b'),
   cohortA: $('cohort-a'),
   cohortB: $('cohort-b'),
-  exemplarsA: $('exemplars-a'),
-  exemplarsB: $('exemplars-b'),
   btnSwap: $('btn-swap'),
   btnRandom: $('btn-random'),
   splitToggle: $('split-toggle'),
@@ -96,6 +102,9 @@ const els = {
   scriptDurToggle: $('script-dur-toggle'),
   scriptMeta: $('script-meta'),
   scriptTextarea: $('script-textarea'),
+  kokoroVoiceSelect: $('kokoro-voice-select'),
+  btnKokoroGen: $('btn-kokoro-gen'),
+  kokoroStatus: $('kokoro-status'),
   voiceSelect: $('voice-select'),
   btnVoicePreview: $('btn-voice-preview'),
   audioTrackStatus: $('audio-track-status'),
@@ -106,8 +115,8 @@ const els = {
   btnDownloadAudio: $('btn-download-audio'),
   btnClearAudio: $('btn-clear-audio'),
   ttsProvider: $('tts-provider'),
+  ttsVoiceElevenSelect: $('tts-voice-eleven-select'),
   ttsVoiceOpenai: $('tts-voice-openai'),
-  ttsVoiceEleven: $('tts-voice-eleven'),
   ttsApiKey: $('tts-api-key'),
   btnGenerateAiVoice: $('btn-generate-ai-voice'),
   btnCopyScript: $('btn-copy-script'),
@@ -122,7 +131,7 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     els.toastStatus.textContent = '';
-  }, 3600);
+  }, 4000);
 }
 
 function downloadBlob(blob, filename) {
@@ -144,6 +153,14 @@ function populateSelects() {
   ).join('');
   els.selectA.innerHTML = optionsHtml;
   els.selectB.innerHTML = optionsHtml;
+
+  els.kokoroVoiceSelect.innerHTML = KOKORO_VOICES.map(
+    (v) => `<option value="${v.id}">${v.label}</option>`
+  ).join('');
+
+  els.ttsVoiceElevenSelect.innerHTML = ELEVENLABS_VOICES.map(
+    (v) => `<option value="${v.id}">${v.label}</option>`
+  ).join('');
 }
 
 function loadBrowserVoices() {
@@ -168,9 +185,7 @@ function loadBrowserVoices() {
 }
 
 function attachVoiceoverAudio(blob, label) {
-  if (state.attachedAudioUrl) {
-    URL.revokeObjectURL(state.attachedAudioUrl);
-  }
+  if (state.attachedAudioUrl) URL.revokeObjectURL(state.attachedAudioUrl);
   state.attachedAudioBlob = blob;
   state.attachedAudioUrl = URL.createObjectURL(blob);
   state.attachedAudioLabel = label;
@@ -183,15 +198,12 @@ function attachVoiceoverAudio(blob, label) {
 }
 
 function clearVoiceoverAudio() {
-  if (state.attachedAudioUrl) {
-    URL.revokeObjectURL(state.attachedAudioUrl);
-  }
+  if (state.attachedAudioUrl) URL.revokeObjectURL(state.attachedAudioUrl);
   state.attachedAudioBlob = null;
   state.attachedAudioUrl = '';
   state.attachedAudioLabel = '';
   els.attachedAudioPlayer.removeAttribute('src');
   els.attachedAudioBar.hidden = true;
-  els.audioTrackStatus.textContent = state.includeSfx ? 'SFX Beat Only' : 'Silent Video';
   els.audioTrackStatus.classList.remove('is-ready');
   updateExportButtons();
 }
@@ -222,7 +234,7 @@ function updateExportButtons() {
 
 function renderPresets() {
   els.presetStrip.innerHTML =
-    `<span class="preset-label">Quick Duels</span>` +
+    `<span class="preset-label">Trending Face-Offs</span>` +
     PRESET_DUELS.map((p) => {
       const active =
         state.a === p.a &&
@@ -240,6 +252,20 @@ function renderEraButtons(container, activeEra, side) {
     const activeClass = era.id === activeEra ? (side === 'a' ? 'is-active-a' : 'is-active-b') : '';
     return `<button type="button" class="era-btn ${activeClass}" data-era="${era.id}" data-side="${side}">${era.short}</button>`;
   }).join('');
+}
+
+function renderStarChips(container, sideData, sideKey) {
+  const stars = [...sideData.exemplars];
+  if (sideData.headliner && !stars.includes(sideData.headliner)) {
+    stars.unshift(sideData.headliner);
+  }
+  container.innerHTML = stars
+    .map((star) => {
+      const on = star === sideData.headliner;
+      const cls = on ? (sideKey === 'a' ? 'is-active-a' : 'is-active-b') : '';
+      return `<button type="button" class="star-chip ${cls}" data-star="${star}" data-side="${sideKey}">${star}</button>`;
+    })
+    .join('');
 }
 
 function formatMetricCell(axis, sideKey, mode) {
@@ -265,9 +291,9 @@ function renderTimeMachine(duel) {
   els.tmSummary.textContent = tm.summary;
   const tiles = [
     { key: 'pts_per_100', label: state.plainEnglish ? 'Scoring' : 'PTS/100', suffix: '' },
-    { key: 'three_pt_rate', label: state.plainEnglish ? '3-Pt Rate' : '3PA%', suffix: '%' },
+    { key: 'three_pt_rate', label: state.plainEnglish ? '3-Pt Range' : '3PA%', suffix: '%' },
     { key: 'ortg', label: state.plainEnglish ? 'Offense' : 'ORtg', suffix: '' },
-    { key: 'drtg', label: state.plainEnglish ? 'Defense ↓' : 'DRtg', suffix: '' },
+    { key: 'drtg', label: state.plainEnglish ? 'Lockdown D ↓' : 'DRtg', suffix: '' },
   ];
 
   els.tmGrid.innerHTML = tiles
@@ -297,8 +323,10 @@ function render(options = {}) {
   const duel = buildDuel({
     a: state.a,
     eraA: state.eraA,
+    playerA: state.playerA,
     b: state.b,
     eraB: state.eraB,
+    playerB: state.playerB,
     split: state.split,
     tier: state.tier,
   });
@@ -311,18 +339,14 @@ function render(options = {}) {
   els.selectB.value = state.b;
   renderEraButtons(els.erasA, state.eraA, 'a');
   renderEraButtons(els.erasB, state.eraB, 'b');
+  renderStarChips(els.starsA, duel.sideA, 'a');
+  renderStarChips(els.starsB, duel.sideB, 'b');
 
-  els.cohortA.textContent = state.plainEnglish
-    ? `${duel.sideA.cohort_size} players averaged`
-    : `Cohort n=${duel.sideA.cohort_size}`;
-  els.cohortB.textContent = state.plainEnglish
-    ? `${duel.sideB.cohort_size} players averaged`
-    : `Cohort n=${duel.sideB.cohort_size}`;
-  els.exemplarsA.textContent = `e.g., ${duel.sideA.exemplars.join(', ')}`;
-  els.exemplarsB.textContent = `e.g., ${duel.sideB.exemplars.join(', ')}`;
+  els.cohortA.textContent = `OVR ${duel.sideA.ovr} · ${duel.sideA.cohort_size} players`;
+  els.cohortB.textContent = `OVR ${duel.sideB.ovr} · ${duel.sideB.cohort_size} players`;
 
   els.radarHeading.textContent = state.plainEnglish
-    ? '6-Skill Comparison Radar (Outward = Stronger)'
+    ? `${duel.sideA.shortName} vs. ${duel.sideB.shortName} — 6-Skill Radar`
     : 'Era-Adjusted Radar Profile';
   els.tableHeading.textContent = state.plainEnglish
     ? 'Skill-by-Skill Breakdown (Adjusted for Game Speed)'
@@ -347,7 +371,7 @@ function render(options = {}) {
     activeAxisKey: state.activeAxis,
     plainEnglish: state.plainEnglish,
   });
-  els.duelScoreLabel.textContent = `6-Axis Edge: ${duel.score.winsA} – ${duel.score.winsB}`;
+  els.duelScoreLabel.textContent = `${duel.sideA.shortName} ${duel.score.winsA} – ${duel.score.winsB} ${duel.sideB.shortName}`;
 
   const activeAxisObj = duel.axisComparison.find((x) => x.key === state.activeAxis) || duel.axisComparison[0];
   const axTitle = state.plainEnglish
@@ -356,14 +380,14 @@ function render(options = {}) {
   els.axisInspector.innerHTML = `
     <span class="inspector-metric">${axTitle}</span>
     <span class="inspector-vals">
-      <span class="val-a">${duel.sideA.eraShort}: ${activeAxisObj.valA}${activeAxisObj.unit === '%' ? '%' : ''} (${activeAxisObj.pctA}th, ${activeAxisObj.zA >= 0 ? '+' : ''}${activeAxisObj.zA}σ)</span>
-      <span class="val-b">${duel.sideB.eraShort}: ${activeAxisObj.valB}${activeAxisObj.unit === '%' ? '%' : ''} (${activeAxisObj.pctB}th, ${activeAxisObj.zB >= 0 ? '+' : ''}${activeAxisObj.zB}σ)</span>
+      <span class="val-a">${duel.sideA.shortName}: ${activeAxisObj.valA}${activeAxisObj.unit === '%' ? '%' : ''} (${activeAxisObj.pctA}th)</span>
+      <span class="val-b">${duel.sideB.shortName}: ${activeAxisObj.valB}${activeAxisObj.unit === '%' ? '%' : ''} (${activeAxisObj.pctB}th)</span>
     </span>
   `;
 
   els.insightText.textContent = duel.insight;
-  els.colHeadA.textContent = `${duel.sideA.eraShort} ${duel.sideA.label.split(' ')[0]}`;
-  els.colHeadB.textContent = `${duel.sideB.eraShort} ${duel.sideB.label.split(' ')[0]}`;
+  els.colHeadA.textContent = `${duel.sideA.shortName} (${duel.sideA.eraShort})`;
+  els.colHeadB.textContent = `${duel.sideB.shortName} (${duel.sideB.eraShort})`;
 
   const extraRows = [
     {
@@ -374,7 +398,7 @@ function render(options = {}) {
       zA: duel.sideA.zScores.ortg, zB: duel.sideB.zScores.ortg,
     },
     {
-      key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Missed Shots Grabbed',
+      key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Boards Grabbed',
       plainDesc: 'Missed shots grabbed off the rim per 100 turns', unit: '',
       valA: duel.sideA.metrics.reb_per_100, valB: duel.sideB.metrics.reb_per_100,
       pctA: duel.sideA.radarPercentiles.reb_per_100, pctB: duel.sideB.radarPercentiles.reb_per_100,
@@ -449,8 +473,8 @@ function renderPlayerSearchDropdown(query) {
           <span class="search-result-sub">${r.era} · ${r.label}</span>
         </div>
         <div class="search-result-actions">
-          <button type="button" class="mini-assign-btn is-a" data-assign="a" data-slug="${r.slug}" data-era="${r.era}">Set A</button>
-          <button type="button" class="mini-assign-btn is-b" data-assign="b" data-slug="${r.slug}" data-era="${r.era}">Set B</button>
+          <button type="button" class="mini-assign-btn is-a" data-assign="a" data-player="${r.player}" data-slug="${r.slug}" data-era="${r.era}">Set A</button>
+          <button type="button" class="mini-assign-btn is-b" data-assign="b" data-player="${r.player}" data-slug="${r.slug}" data-era="${r.era}">Set B</button>
         </div>
       </div>
     `
@@ -460,20 +484,17 @@ function renderPlayerSearchDropdown(query) {
 
 function toggleVoicePreview() {
   if (!('speechSynthesis' in window)) {
-    showToast('Browser speech unavailable — use Mic Record, Upload MP3, or Studio AI Voice');
+    showToast('Browser speech unavailable — use Free Kokoro AI Voice above!');
     return;
   }
   if (state.isSpeaking) {
     window.speechSynthesis.cancel();
     state.isSpeaking = false;
-    els.btnVoicePreview.textContent = '🔊 Preview';
+    els.btnVoicePreview.textContent = '🔊 Listen';
     return;
   }
-
   const rawText = els.scriptTextarea.value.trim();
   if (!rawText) return;
-
-  // Apply NBA phonetic pronunciation normalizer before speaking!
   const spoken = toSpokenText(rawText);
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(spoken);
@@ -482,16 +503,10 @@ function toggleVoicePreview() {
     utter.voice = rankedVoices[voiceIdx];
   }
   utter.rate = 1.03;
-  utter.pitch = 1.0;
-  utter.onend = () => {
+  utter.onend = utter.onerror = () => {
     state.isSpeaking = false;
-    els.btnVoicePreview.textContent = '🔊 Preview';
+    els.btnVoicePreview.textContent = '🔊 Listen';
   };
-  utter.onerror = () => {
-    state.isSpeaking = false;
-    els.btnVoicePreview.textContent = '🔊 Preview';
-  };
-
   state.isSpeaking = true;
   els.btnVoicePreview.textContent = '⏹ Stop';
   window.speechSynthesis.speak(utter);
@@ -520,14 +535,14 @@ async function toggleMicRecording() {
       state.isRecordingMic = false;
       els.btnRecordMic.textContent = '🎙 Record Mic';
       attachVoiceoverAudio(blob, 'Mic Voiceover');
-      showToast('Mic voiceover attached — will bake right into your MP4!');
+      showToast('Mic voiceover attached — video length will auto-sync on MP4 export!');
     };
     micRecorder.start();
     state.isRecordingMic = true;
     els.btnRecordMic.textContent = '⏹ Stop Recording';
-    showToast('Recording microphone… read the script above, then click Stop');
+    showToast('Recording mic… read the script, then click Stop');
   } catch (err) {
-    showToast(`Mic access denied: ${err.message || 'check browser permission'}`);
+    showToast(`Mic access denied: ${err.message || 'check permission'}`);
   }
 }
 
@@ -536,17 +551,10 @@ function bindEvents() {
     state.plainEnglish = e.target.checked;
     render({ keepCustomScript: true });
   });
+  els.captionsCheck.addEventListener('change', (e) => { state.burnCaptions = e.target.checked; });
+  els.sfxCheck.addEventListener('change', (e) => { state.includeSfx = e.target.checked; updateExportButtons(); });
 
-  els.captionsCheck.addEventListener('change', (e) => {
-    state.burnCaptions = e.target.checked;
-  });
-
-  els.sfxCheck.addEventListener('change', (e) => {
-    state.includeSfx = e.target.checked;
-    updateExportButtons();
-  });
-
-  // Player Search
+  // Player Quick Search
   els.playerSearch.addEventListener('input', (e) => renderPlayerSearchDropdown(e.target.value));
   els.playerSearch.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -560,42 +568,65 @@ function bindEvents() {
   els.playerSearchResults.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-assign]');
     if (!btn) return;
-    if (btn.dataset.assign === 'a') { state.a = btn.dataset.slug; state.eraA = btn.dataset.era; }
-    else { state.b = btn.dataset.slug; state.eraB = btn.dataset.era; }
+    if (btn.dataset.assign === 'a') {
+      state.a = btn.dataset.slug;
+      state.eraA = btn.dataset.era;
+      state.playerA = btn.dataset.player;
+    } else {
+      state.b = btn.dataset.slug;
+      state.eraB = btn.dataset.era;
+      state.playerB = btn.dataset.player;
+    }
     els.playerSearch.value = '';
     els.playerSearchResults.hidden = true;
     render();
-    showToast(`Loaded ${btn.dataset.era} archetype onto Side ${btn.dataset.assign.toUpperCase()}`);
+    showToast(`Spotlighted ${btn.dataset.player} (${btn.dataset.era}) on Side ${btn.dataset.assign.toUpperCase()}`);
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.player-search-wrap')) els.playerSearchResults.hidden = true;
   });
 
+  // Trending Face-Off Presets
   els.presetStrip.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-preset]');
     if (!btn) return;
-    const preset = PRESET_DUELS.find((p) => p.id === btn.dataset.preset);
-    if (!preset) return;
-    Object.assign(state, { a: preset.a, eraA: preset.eraA, b: preset.b, eraB: preset.eraB, split: preset.split, tier: preset.tier });
+    const p = PRESET_DUELS.find((x) => x.id === btn.dataset.preset);
+    if (!p) return;
+    Object.assign(state, {
+      a: p.a, eraA: p.eraA, playerA: p.playerA || '',
+      b: p.b, eraB: p.eraB, playerB: p.playerB || '',
+      split: p.split, tier: p.tier,
+    });
     render();
   });
 
-  els.selectA.addEventListener('change', (e) => { state.a = e.target.value; render(); });
-  els.selectB.addEventListener('change', (e) => { state.b = e.target.value; render(); });
+  els.selectA.addEventListener('change', (e) => { state.a = e.target.value; state.playerA = ''; render(); });
+  els.selectB.addEventListener('change', (e) => { state.b = e.target.value; state.playerB = ''; render(); });
 
   const handleEraClick = (e) => {
     const btn = e.target.closest('[data-era]');
     if (!btn) return;
-    if (btn.dataset.side === 'a') state.eraA = btn.dataset.era;
-    else state.eraB = btn.dataset.era;
+    if (btn.dataset.side === 'a') { state.eraA = btn.dataset.era; state.playerA = ''; }
+    else { state.eraB = btn.dataset.era; state.playerB = ''; }
     render();
   };
   els.erasA.addEventListener('click', handleEraClick);
   els.erasB.addEventListener('click', handleEraClick);
 
+  const handleStarClick = (e) => {
+    const btn = e.target.closest('[data-star]');
+    if (!btn) return;
+    if (btn.dataset.side === 'a') state.playerA = btn.dataset.star;
+    else state.playerB = btn.dataset.star;
+    render();
+  };
+  els.starsA.addEventListener('click', handleStarClick);
+  els.starsB.addEventListener('click', handleStarClick);
+
   els.btnSwap.addEventListener('click', () => {
     [state.a, state.b] = [state.b, state.a];
     [state.eraA, state.eraB] = [state.eraB, state.eraA];
+    [state.playerA, state.playerB] = [state.playerB, state.playerA];
     render();
   });
 
@@ -606,6 +637,7 @@ function bindEvents() {
     if (archB.slug === archA.slug) archB = pick(ARCHETYPES);
     state.a = archA.slug; state.b = archB.slug;
     state.eraA = pick(ERAS).id; state.eraB = pick(ERAS).id;
+    state.playerA = ''; state.playerB = '';
     render();
   });
 
@@ -663,7 +695,6 @@ function bindEvents() {
     if (pngName) showToast(`Downloaded ${pngName}`);
   });
 
-  // Preview high-energy motion (with captions + attached audio if loaded!)
   els.btnPreviewAnim.addEventListener('click', () => {
     const duel = window.__CURRENT_DUEL__;
     if (!duel || state.isRecordingVideo) return;
@@ -699,7 +730,7 @@ function bindEvents() {
     });
   });
 
-  // Export MP4 (or WebM fallback) with Muxed Audio + Kinetic Captions!
+  // Export MP4 (or WebM fallback) with Muxed Audio + Kinetic Captions
   els.btnExportVideo.addEventListener('click', async () => {
     const duel = window.__CURRENT_DUEL__;
     if (!duel || state.isRecordingVideo) return;
@@ -712,7 +743,7 @@ function bindEvents() {
     const baseSec = state.scriptDur === 30 ? 20 : 15;
     state.isRecordingVideo = true;
     els.btnExportVideo.disabled = true;
-    els.btnExportVideo.textContent = `Rendering & muxing audio…`;
+    els.btnExportVideo.textContent = 'Rendering & muxing audio…';
 
     try {
       const result = await recordReelVideo(els.igCanvas, duel, {
@@ -747,22 +778,59 @@ function bindEvents() {
     }
   });
 
-  // Voice Preview + Mic + File Upload + Studio AI Voice
+  // FREE In-Browser Kokoro-82M Neural AI Voice (ZERO API KEY!)
+  els.btnKokoroGen.addEventListener('click', async () => {
+    const voice = els.kokoroVoiceSelect.value;
+    const text = els.scriptTextarea.value.trim();
+    if (!text) return;
+
+    els.btnKokoroGen.disabled = true;
+    els.btnKokoroGen.textContent = 'Working…';
+    els.kokoroStatus.textContent = 'Initializing Free Kokoro-82M neural voice…';
+
+    try {
+      const wavBlob = await generateFreeNeuralVoice({
+        voice,
+        text,
+        speed: 1.06,
+        onStatus: (msg) => {
+          els.kokoroStatus.textContent = msg;
+        },
+      });
+      const voiceShort = (KOKORO_VOICES.find((v) => v.id === voice)?.label || voice).split('—')[0].trim();
+      attachVoiceoverAudio(wavBlob, `Kokoro AI (${voiceShort})`);
+      els.kokoroStatus.textContent = `✓ Free Kokoro AI (${voiceShort}) ready & synced for MP4 export!`;
+      els.attachedAudioPlayer.play().catch(() => {});
+      showToast('Free Human AI voice ready — click Export MP4 Reel!');
+    } catch (err) {
+      els.kokoroStatus.textContent = `Kokoro load error: ${err.message || 'try again or use Cloud AI / Upload MP3'}`;
+      showToast('Free Kokoro AI failed to load in this browser context');
+    } finally {
+      els.btnKokoroGen.disabled = false;
+      els.btnKokoroGen.textContent = '⚡ Generate';
+    }
+  });
+
+  // Voice Preview + Mic + File Upload
   els.btnVoicePreview.addEventListener('click', toggleVoicePreview);
   els.btnRecordMic.addEventListener('click', toggleMicRecording);
 
   els.inputAudioFile.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    attachVoiceoverAudio(file, file.name.slice(0, 22));
-    showToast(`Attached ${file.name} — ready to bake into your MP4!`);
+    attachVoiceoverAudio(file, file.name.slice(0, 20));
+    showToast(`Attached ${file.name} — video length auto-syncs on MP4 export!`);
     e.target.value = '';
   });
 
   els.btnDownloadAudio.addEventListener('click', () => {
     const duel = window.__CURRENT_DUEL__;
     if (!state.attachedAudioBlob || !duel) return;
-    const ext = state.attachedAudioBlob.type.includes('mpeg') ? 'mp3' : 'webm';
+    const ext = state.attachedAudioBlob.type.includes('wav')
+      ? 'wav'
+      : state.attachedAudioBlob.type.includes('mpeg')
+        ? 'mp3'
+        : 'webm';
     downloadBlob(state.attachedAudioBlob, `${duel.duel_id}_voiceover.${ext}`);
   });
 
@@ -771,7 +839,7 @@ function bindEvents() {
     showToast('Removed voiceover track');
   });
 
-  // Studio AI Voice provider switch + localStorage key persistence
+  // Cloud Studio AI Voice (ElevenLabs Flash v2.5 / OpenAI)
   const savedProvider = localStorage.getItem('aa_tts_provider');
   const savedKey = localStorage.getItem('aa_tts_key');
   if (savedProvider) els.ttsProvider.value = savedProvider;
@@ -779,8 +847,8 @@ function bindEvents() {
 
   const syncProviderUI = () => {
     const isEleven = els.ttsProvider.value === 'elevenlabs';
+    els.ttsVoiceElevenSelect.hidden = !isEleven;
     els.ttsVoiceOpenai.hidden = isEleven;
-    els.ttsVoiceEleven.hidden = !isEleven;
     localStorage.setItem('aa_tts_provider', els.ttsProvider.value);
   };
   syncProviderUI();
@@ -791,30 +859,29 @@ function bindEvents() {
 
   els.btnGenerateAiVoice.addEventListener('click', async () => {
     const provider = els.ttsProvider.value;
-    const voice = provider === 'elevenlabs' ? els.ttsVoiceEleven.value : els.ttsVoiceOpenai.value;
+    const voice = provider === 'elevenlabs' ? els.ttsVoiceElevenSelect.value : els.ttsVoiceOpenai.value;
     const apiKey = els.ttsApiKey.value.trim();
     const text = els.scriptTextarea.value.trim();
     if (!apiKey) {
-      showToast('Paste your OpenAI or ElevenLabs API key first');
+      showToast('Paste your ElevenLabs or OpenAI API key first');
       return;
     }
 
     els.btnGenerateAiVoice.disabled = true;
-    els.btnGenerateAiVoice.textContent = 'Generating Studio Human Voice…';
+    els.btnGenerateAiVoice.textContent = 'Generating Cloud MP3…';
     try {
       const mp3Blob = await generateStudioAudio({ provider, apiKey, voice, text });
-      attachVoiceoverAudio(mp3Blob, `Studio AI (${provider})`);
+      attachVoiceoverAudio(mp3Blob, `Cloud AI (${provider})`);
       els.attachedAudioPlayer.play().catch(() => {});
-      showToast('Human AI MP3 ready & attached — click Export MP4 Reel!');
+      showToast('Cloud Human AI MP3 ready & attached — click Export MP4 Reel!');
     } catch (err) {
-      showToast(err.message || 'AI voice generation failed');
+      showToast(err.message || 'Cloud AI voice failed');
     } finally {
       els.btnGenerateAiVoice.disabled = false;
-      els.btnGenerateAiVoice.textContent = '✨ Generate Human Voice & Attach to MP4';
+      els.btnGenerateAiVoice.textContent = '✨ Generate Cloud MP3 & Attach to MP4';
     }
   });
 
-  // Script & Share buttons
   els.btnCopyScript.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(els.scriptTextarea.value.trim());

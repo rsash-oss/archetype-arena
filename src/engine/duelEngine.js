@@ -44,7 +44,36 @@ export function getEra(eraId) {
   return ERAS.find((e) => e.id === eraId) || ERAS[0];
 }
 
-export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50') {
+function derivePlayerMeta(fullName) {
+  const clean = String(fullName || 'NBA Star').trim();
+  const knownShort = {
+    'Shai Gilgeous-Alexander': { shortName: 'SGA', initials: 'SGA' },
+    'Victor Wembanyama': { shortName: 'Wemby', initials: 'VW' },
+    'Michael Jordan': { shortName: 'MJ', initials: 'MJ' },
+    "Shaquille O'Neal": { shortName: 'Shaq', initials: 'SO' },
+    'Anthony Edwards': { shortName: 'Ant', initials: 'AE' },
+    'Stephen Curry': { shortName: 'Steph', initials: 'SC' },
+    'LeBron James': { shortName: 'LeBron', initials: 'LBJ' },
+    'Kevin Durant': { shortName: 'KD', initials: 'KD' },
+    'Karl-Anthony Towns': { shortName: 'KAT', initials: 'KAT' },
+    'Chris Paul': { shortName: 'CP3', initials: 'CP3' },
+    'Allen Iverson': { shortName: 'Iverson', initials: 'AI' },
+    'Kobe Bryant': { shortName: 'Kobe', initials: 'KB' },
+    'Luka Dončić': { shortName: 'Luka', initials: 'LD' },
+    'Nikola Jokić': { shortName: 'Jokić', initials: 'NJ' },
+    'Giannis Antetokounmpo': { shortName: 'Giannis', initials: 'GA' },
+    'Cooper Flagg': { shortName: 'Flagg', initials: 'CF' },
+  };
+  if (knownShort[clean]) return knownShort[clean];
+  const parts = clean.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+  const shortName = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  const initials = parts.length > 1
+    ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+    : clean.slice(0, 2).toUpperCase();
+  return { shortName, initials };
+}
+
+export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50', customHeadliner = '') {
   const arch = getArchetype(slug);
   const eraData = arch.eras[eraId] || arch.eras['2020s'];
   const splitMod = SPLIT_MULTIPLIERS[split] || SPLIT_MULTIPLIERS.regular;
@@ -73,11 +102,9 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50') 
     const mean = baseline[meta.key];
     const std = LEAGUE_STD[meta.key];
     const rawZ = (val - mean) / std;
-    // Advantage z-score: positive always means stronger relative to era peers
     const advZ = meta.higherIsBetter ? rawZ : -rawZ;
     zScores[meta.key] = roundTo(advZ, 2);
 
-    // Schema percentile: for DRtg lower is better so top defense is low DRtg rank (e.g. 15th = top 15%)
     const pctBetter = zToPercentile(advZ);
     percentiles[meta.key] = meta.key === 'drtg' ? Math.max(1, 100 - pctBetter) : pctBetter;
     radarPercentiles[meta.key] = pctBetter;
@@ -105,6 +132,13 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50') 
 
   const netRating = metrics.ortg - metrics.drtg;
 
+  // Transparent 2K-style Archetype OVR rating (78-99) from average 6-axis percentile + net rating
+  const avgRadar = METRIC_META.reduce((acc, m) => acc + radarPercentiles[m.key], 0) / METRIC_META.length;
+  const ovr = Math.max(78, Math.min(99, Math.round(74 + avgRadar * 0.22 + netRating * 0.45)));
+
+  const headliner = (customHeadliner && customHeadliner.trim()) || eraData.exemplars[0];
+  const { shortName, initials } = derivePlayerMeta(headliner);
+
   return {
     slug: arch.slug,
     label: arch.label,
@@ -114,6 +148,10 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50') 
     eraShort: getEra(eraId).short,
     cohort_size: split === 'playoffs' ? Math.max(12, Math.round(eraData.cohort_size * 0.62)) : eraData.cohort_size,
     exemplars: eraData.exemplars,
+    headliner,
+    shortName,
+    initials,
+    ovr,
     metrics,
     netRating,
     zScores,
@@ -212,14 +250,16 @@ export function generateInsight(sideA, sideB) {
 export function buildDuel({
   a = 'two-way-wing',
   eraA = '1990s',
+  playerA = '',
   b = 'stretch-five',
   eraB = '2020s',
+  playerB = '',
   split = 'regular',
   tier = 'p50',
   baseUrl = 'https://archetypearena.app',
 } = {}) {
-  const sideA = computeCohortSide(a, eraA, split, tier);
-  const sideB = computeCohortSide(b, eraB, split, tier);
+  const sideA = computeCohortSide(a, eraA, split, tier, playerA);
+  const sideB = computeCohortSide(b, eraB, split, tier, playerB);
   const insight = generateInsight(sideA, sideB);
 
   const compactA = sideA.slug.replace(/-/g, '');
@@ -330,8 +370,7 @@ function normalizeSearch(str) {
 }
 
 const PLAYER_INDEX = (() => {
-  const seen = new Set();
-  const list = [];
+  const byKey = new Map();
 
   for (const arch of ARCHETYPES) {
     for (const era of ERAS) {
@@ -339,9 +378,8 @@ const PLAYER_INDEX = (() => {
       if (!e) continue;
       for (const player of e.exemplars) {
         const key = `${normalizeSearch(player)}|${arch.slug}|${era.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        list.push({
+        if (byKey.has(key)) continue;
+        byKey.set(key, {
           player,
           slug: arch.slug,
           label: arch.label,
@@ -357,19 +395,23 @@ const PLAYER_INDEX = (() => {
     const arch = getArchetype(entry.slug);
     const era = getEra(entry.era);
     const key = `${normalizeSearch(entry.name)}|${arch.slug}|${era.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    list.push({
+    const aliasTokens = normalizeSearch(entry.aliases.join(' '));
+    if (byKey.has(key)) {
+      const existing = byKey.get(key);
+      existing.searchTokens = `${existing.searchTokens} ${aliasTokens}`;
+      continue;
+    }
+    byKey.set(key, {
       player: entry.name,
       slug: arch.slug,
       label: arch.label,
       era: era.id,
       eraShort: era.short,
-      searchTokens: normalizeSearch(`${entry.name} ${entry.aliases.join(' ')} ${arch.label} ${era.id}`),
+      searchTokens: normalizeSearch(`${entry.name} ${aliasTokens} ${arch.label} ${era.id}`),
     });
   }
 
-  return list;
+  return Array.from(byKey.values());
 })();
 
 export function searchPlayers(query, limit = 6) {
@@ -423,44 +465,43 @@ export function computeEraTranslation(sourceSide, targetEraId) {
   };
 }
 
-// Generate spoken-word Reel / Shorts voiceover script (15-20s or 30s)
-// Covers: 1) Hook/Idea, 2) What the pace-adjusted analysis reveals, 3) "Did You Know?" punchline at the end
+// Generate player-centric spoken-word Reel / Shorts voiceover script (15-20s or 30s)
+// Covers: 1) Star Matchup Hook, 2) Pace-adjusted analysis + radar winner, 3) "Did You Know?" punchline
 export function generateVoiceoverScript(duel, duration = 15) {
   const { sideA, sideB, score, insight } = duel;
-  const starA = sideA.exemplars[0];
-  const starB = sideB.exemplars[0];
+  const starA = sideA.headliner || sideA.exemplars[0];
+  const starB = sideB.headliner || sideB.exemplars[0];
   const isSameArch = sideA.slug === sideB.slug;
 
   const leader =
     score.winsA > score.winsB
-      ? `${sideA.era} ${pluralizeArchetype(sideA.label)} take ${score.winsA} of 6 radar categories`
+      ? `${sideA.shortName}'s ${sideA.era} blueprint takes ${score.winsA} of 6 skill categories`
       : score.winsB > score.winsA
-        ? `${sideB.era} ${pluralizeArchetype(sideB.label)} take ${score.winsB} of 6 radar categories`
-        : `both archetypes split the 6-category radar evenly`;
+        ? `${sideB.shortName}'s ${sideB.era} blueprint takes ${score.winsB} of 6 skill categories`
+        : `${sideA.shortName} and ${sideB.shortName}'s eras split the six-skill radar dead even`;
 
   let text = '';
 
   if (duration >= 30) {
     const hook = isSameArch
-      ? `How much did the ${sideA.label} really evolve from the ${sideA.era} to the ${sideB.era}? Think ${starA} versus ${starB}.`
-      : `What happens if a ${sideA.era} ${sideA.label} like ${starA} faces a ${sideB.era} ${sideB.label} like ${starB}?`;
+      ? `${starA} in the ${sideA.era} versus ${starB} in the ${sideB.era} — how much did the ${sideA.label} really evolve?`
+      : `${starA} versus ${starB} — what happens when a ${sideA.era} ${sideA.label} clashes with a ${sideB.era} ${sideB.label}?`;
 
-    const analysis = `Instead of arguing over one highlight clip, Archetype Arena adjusts every player cohort to 100 possessions and ranks them against their own era across six core skills. On the radar, ${leader}, with ${sideA.metrics.pts_per_100} versus ${sideB.metrics.pts_per_100} points per 100 and ${sideA.metrics.drtg} versus ${sideB.metrics.drtg} defensive rating.`;
+    const analysis = `Instead of arguing over highlights, we adjusted every player in both eras to 100 possessions and ranked them across six core skills. On the radar, ${leader}, scoring ${sideA.metrics.pts_per_100} versus ${sideB.metrics.pts_per_100} per hundred possessions.`;
 
-    const ending = `And here is the wild part — did you know? ${insight} Who are you taking in a seven-game series?`;
+    const ending = `And did you know? ${insight} Drop who you're taking in the comments!`;
     text = `${hook}\n\n${analysis}\n\n${ending}`;
   } else {
     const hook = isSameArch
-      ? `${sideA.era} versus ${sideB.era} ${sideA.label} — ${starA} against ${starB}.`
-      : `What if a ${sideA.era} ${sideA.label} like ${starA} faced a ${sideB.era} ${sideB.label} like ${starB}?`;
+      ? `${starA} versus ${starB} — ${sideA.era} against ${sideB.era}.`
+      : `${starA} versus ${starB} — ${sideA.era} ${sideA.label} against a ${sideB.era} ${sideB.label}.`;
 
-    const analysis = `We pace-adjusted both eras per 100 possessions across six skills, and ${leader}.`;
-    const ending = `Did you know? ${insight} Who are you taking?`;
+    const analysis = `Pace-adjusted across six skills, ${leader}.`;
+    const ending = `Did you know? ${insight} Who you got?`;
     text = `${hook} ${analysis} ${ending}`;
   }
 
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
-  // Natural energetic Reel narration ~155 words/minute (~2.58 words/sec)
   const estimatedSeconds = Math.max(8, Math.round(wordCount / 2.55));
 
   return {

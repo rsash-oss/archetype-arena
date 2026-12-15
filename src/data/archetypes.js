@@ -1,6 +1,6 @@
 // Curated pace-adjusted NBA archetype cohort data (1990s - 2020s)
+// Updated with trending 2025-2026 NBA stars + player-centric headliners & presets.
 // Metrics normalized per 100 possessions (Regular Season baseline).
-// Playoff & percentile-tier adjustments are computed deterministically by duelEngine.js.
 
 export const ERAS = [
   { id: '1990s', label: '1990s', short: "'90s", avgPace: 93.1, avgOrtg: 106.4, avgDrtg: 106.4, avg3PR: 13.8 },
@@ -11,19 +11,18 @@ export const ERAS = [
 
 export const METRIC_META = [
   { key: 'pts_per_100', label: 'Scoring', short: 'PTS/100', plainShort: 'Scoring', plainLabel: 'Points (pace-adj.)', unit: 'pts', decimals: 1, higherIsBetter: true, desc: 'Points scored per 100 possessions', plainDesc: 'Points scored per 100 team turns with the ball (higher = bigger scorer)' },
-  { key: 'ast_per_100', label: 'Playmaking', short: 'AST/100', plainShort: 'Passing', plainLabel: 'Assists (pace-adj.)', unit: 'ast', decimals: 1, higherIsBetter: true, desc: 'Assists per 100 possessions', plainDesc: 'Passes leading directly to a teammate\'s basket (higher = better passer)' },
+  { key: 'ast_per_100', label: 'Playmaking', short: 'AST/100', plainShort: 'Playmaking', plainLabel: 'Assists (pace-adj.)', unit: 'ast', decimals: 1, higherIsBetter: true, desc: 'Assists per 100 possessions', plainDesc: 'Passes leading directly to a teammate\'s basket (higher = better playmaker)' },
   { key: 'stl_per_100', label: 'Perimeter Disruption', short: 'STL/100', plainShort: 'Steals', plainLabel: 'Ball Takeaways', unit: 'stl', decimals: 1, higherIsBetter: true, desc: 'Steals per 100 possessions', plainDesc: 'Taking the ball away from the opponent (higher = more disruptive defender)' },
-  { key: 'blk_per_100', label: 'Rim Protection', short: 'BLK/100', plainShort: 'Blocks', plainLabel: 'Shots Blocked', unit: 'blk', decimals: 1, higherIsBetter: true, desc: 'Blocks per 100 possessions', plainDesc: 'Swatting opponent shots near the basket (higher = stronger rim protector)' },
-  { key: 'three_pt_rate', label: 'Spacing Gravity', short: '3PA%', plainShort: '3-Pt Threat', plainLabel: 'Long-Range Shots', unit: '%', decimals: 1, higherIsBetter: true, desc: 'Share of field goal attempts from 3PT range', plainDesc: 'Percent of shots taken from the 3-point arc — stretches defenders out' },
-  { key: 'drtg', label: 'Defense (DRtg)', short: 'DRtg', plainShort: 'Defense ↓', plainLabel: 'Points Allowed ↓', unit: '', decimals: 0, higherIsBetter: false, desc: 'Defensive rating (lower = stronger defense)', plainDesc: 'Points the other team scores per 100 turns (LOWER is better; radar flips outward)' },
+  { key: 'blk_per_100', label: 'Rim Protection', short: 'BLK/100', plainShort: 'Blocks', plainLabel: 'Rim Protection', unit: 'blk', decimals: 1, higherIsBetter: true, desc: 'Blocks per 100 possessions', plainDesc: 'Swatting opponent shots near the basket (higher = stronger rim protector)' },
+  { key: 'three_pt_rate', label: 'Spacing Gravity', short: '3PA%', plainShort: '3-Pt Range', plainLabel: 'Long-Range Threat', unit: '%', decimals: 1, higherIsBetter: true, desc: 'Share of field goal attempts from 3PT range', plainDesc: 'Percent of shots taken from the 3-point arc — stretches defenders out' },
+  { key: 'drtg', label: 'Defense (DRtg)', short: 'DRtg', plainShort: 'Lockdown D ↓', plainLabel: 'Points Allowed ↓', unit: '', decimals: 0, higherIsBetter: false, desc: 'Defensive rating (lower = stronger defense)', plainDesc: 'Points the other team scores per 100 turns (LOWER is better; radar flips outward)' },
 ];
 
 export const EXTRA_METRICS = [
   { key: 'ortg', label: 'Off. Rating', short: 'ORtg', plainShort: 'Offense', plainLabel: 'Team Off. Impact', unit: '', decimals: 0, higherIsBetter: true, plainDesc: 'Points scored per 100 turns when involved (higher = more efficient offense)' },
-  { key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Missed Shots Grabbed', unit: 'reb', decimals: 1, higherIsBetter: true, plainDesc: 'Missed shots grabbed off the rim per 100 turns (higher = dominates boards)' },
+  { key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Boards Grabbed', unit: 'reb', decimals: 1, higherIsBetter: true, plainDesc: 'Missed shots grabbed off the rim per 100 turns (higher = dominates boards)' },
 ];
 
-// Global league standard deviations across eras for pace-adjusted z-score computation
 export const LEAGUE_STD = {
   pts_per_100: 5.4,
   ast_per_100: 2.9,
@@ -35,7 +34,6 @@ export const LEAGUE_STD = {
   drtg: 4.1,
 };
 
-// Era league baselines for non-rating counting stats (per 100 possessions)
 export const ERA_BASELINES = {
   '1990s': { pts_per_100: 20.8, ast_per_100: 4.5, reb_per_100: 8.6, stl_per_100: 1.5, blk_per_100: 0.9, three_pt_rate: 13.8, ortg: 106.4, drtg: 106.4 },
   '2000s': { pts_per_100: 20.5, ast_per_100: 4.3, reb_per_100: 8.5, stl_per_100: 1.4, blk_per_100: 0.9, three_pt_rate: 19.6, ortg: 105.8, drtg: 105.8 },
@@ -67,7 +65,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 49,
-        exemplars: ['Kawhi Leonard', 'Jaylen Brown', 'Jalen Williams'],
+        exemplars: ['Jayson Tatum', 'Cooper Flagg', 'Jalen Williams'],
         metrics: { pts_per_100: 27.2, ast_per_100: 5.1, reb_per_100: 7.9, stl_per_100: 1.7, blk_per_100: 0.8, three_pt_rate: 36.4, ortg: 117, drtg: 110 },
       },
     },
@@ -85,7 +83,7 @@ export const ARCHETYPES = [
       },
       '2000s': {
         cohort_size: 21,
-        exemplars: ['Rasheed Wallace', 'Mehmet Okur', 'Brad Miller'],
+        exemplars: ['Dirk Nowitzki', 'Rasheed Wallace', 'Mehmet Okur'],
         metrics: { pts_per_100: 21.8, ast_per_100: 3.1, reb_per_100: 11.4, stl_per_100: 1.0, blk_per_100: 1.5, three_pt_rate: 24.8, ortg: 111, drtg: 105 },
       },
       '2010s': {
@@ -95,7 +93,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 31,
-        exemplars: ['Nikola Jokić', 'Joel Embiid', 'Karl-Anthony Towns'],
+        exemplars: ['Victor Wembanyama', 'Nikola Jokić', 'Chet Holmgren'],
         metrics: { pts_per_100: 26.8, ast_per_100: 5.2, reb_per_100: 12.8, stl_per_100: 0.7, blk_per_100: 1.4, three_pt_rate: 36.1, ortg: 118, drtg: 110 },
       },
     },
@@ -123,7 +121,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 34,
-        exemplars: ['Tyrese Haliburton', 'Chris Paul', 'Mike Conley'],
+        exemplars: ['Tyrese Haliburton', 'Jalen Brunson', 'Darius Garland'],
         metrics: { pts_per_100: 23.1, ast_per_100: 11.9, reb_per_100: 5.5, stl_per_100: 1.6, blk_per_100: 0.4, three_pt_rate: 46.8, ortg: 121, drtg: 113 },
       },
     },
@@ -151,7 +149,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 32,
-        exemplars: ['Luka Dončić', 'Shai Gilgeous-Alexander', 'Trae Young'],
+        exemplars: ['Shai Gilgeous-Alexander', 'Luka Dončić', 'Cade Cunningham'],
         metrics: { pts_per_100: 35.8, ast_per_100: 10.9, reb_per_100: 8.4, stl_per_100: 1.6, blk_per_100: 0.6, three_pt_rate: 40.5, ortg: 119, drtg: 114 },
       },
     },
@@ -179,7 +177,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 74,
-        exemplars: ['OG Anunoby', 'Herb Jones', 'Alex Caruso'],
+        exemplars: ['OG Anunoby', 'Dyson Daniels', 'Herb Jones'],
         metrics: { pts_per_100: 17.6, ast_per_100: 3.0, reb_per_100: 6.4, stl_per_100: 1.8, blk_per_100: 0.9, three_pt_rate: 59.8, ortg: 116, drtg: 109 },
       },
     },
@@ -207,7 +205,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 43,
-        exemplars: ['Rudy Gobert', 'Jarrett Allen', 'Dereck Lively II'],
+        exemplars: ['Dereck Lively II', 'Rudy Gobert', 'Jalen Duren'],
         metrics: { pts_per_100: 20.5, ast_per_100: 2.4, reb_per_100: 15.4, stl_per_100: 0.9, blk_per_100: 2.5, three_pt_rate: 1.4, ortg: 126, drtg: 107 },
       },
     },
@@ -235,7 +233,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 46,
-        exemplars: ['Stephen Curry', 'Desmond Bane', 'Klay Thompson'],
+        exemplars: ['Stephen Curry', 'Tyler Herro', 'Desmond Bane'],
         metrics: { pts_per_100: 28.4, ast_per_100: 5.3, reb_per_100: 5.4, stl_per_100: 1.2, blk_per_100: 0.4, three_pt_rate: 58.6, ortg: 121, drtg: 114 },
       },
     },
@@ -248,12 +246,12 @@ export const ARCHETYPES = [
     eras: {
       '1990s': {
         cohort_size: 42,
-        exemplars: ['Hakeem Olajuwon', 'Shaquille O\'Neal', 'David Robinson'],
+        exemplars: ['Shaquille O\'Neal', 'Hakeem Olajuwon', 'David Robinson'],
         metrics: { pts_per_100: 29.8, ast_per_100: 3.7, reb_per_100: 14.4, stl_per_100: 1.5, blk_per_100: 3.4, three_pt_rate: 0.9, ortg: 114, drtg: 100 },
       },
       '2000s': {
         cohort_size: 37,
-        exemplars: ['Shaquille O\'Neal', 'Tim Duncan', 'Yao Ming'],
+        exemplars: ['Tim Duncan', 'Shaquille O\'Neal', 'Yao Ming'],
         metrics: { pts_per_100: 29.1, ast_per_100: 3.9, reb_per_100: 14.7, stl_per_100: 1.0, blk_per_100: 2.9, three_pt_rate: 1.1, ortg: 113, drtg: 100 },
       },
       '2010s': {
@@ -263,7 +261,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 19,
-        exemplars: ['Joel Embiid', 'Domantas Sabonis', 'Alperen Şengün'],
+        exemplars: ['Alperen Şengün', 'Joel Embiid', 'Domantas Sabonis'],
         metrics: { pts_per_100: 30.6, ast_per_100: 6.4, reb_per_100: 14.5, stl_per_100: 1.2, blk_per_100: 1.6, three_pt_rate: 12.8, ortg: 120, drtg: 110 },
       },
     },
@@ -286,12 +284,12 @@ export const ARCHETYPES = [
       },
       '2010s': {
         cohort_size: 31,
-        exemplars: ['LeBron James', 'Draymond Green', 'Giannis Antetokounmpo'],
+        exemplars: ['LeBron James', 'Giannis Antetokounmpo', 'Draymond Green'],
         metrics: { pts_per_100: 24.7, ast_per_100: 8.4, reb_per_100: 10.6, stl_per_100: 1.9, blk_per_100: 1.2, three_pt_rate: 25.1, ortg: 115, drtg: 104 },
       },
       '2020s': {
         cohort_size: 36,
-        exemplars: ['Scottie Barnes', 'Paolo Banchero', 'Franz Wagner'],
+        exemplars: ['Paolo Banchero', 'Amen Thompson', 'Scottie Barnes'],
         metrics: { pts_per_100: 25.9, ast_per_100: 7.8, reb_per_100: 10.2, stl_per_100: 1.5, blk_per_100: 1.1, three_pt_rate: 28.9, ortg: 116, drtg: 111 },
       },
     },
@@ -309,7 +307,7 @@ export const ARCHETYPES = [
       },
       '2000s': {
         cohort_size: 47,
-        exemplars: ['Manu Ginóbili', 'Tony Parker', 'Dwyane Wade'],
+        exemplars: ['Dwyane Wade', 'Manu Ginóbili', 'Tony Parker'],
         metrics: { pts_per_100: 26.8, ast_per_100: 6.3, reb_per_100: 5.7, stl_per_100: 1.8, blk_per_100: 0.5, three_pt_rate: 18.9, ortg: 112, drtg: 106 },
       },
       '2010s': {
@@ -319,7 +317,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 54,
-        exemplars: ['Anthony Edwards', 'Ja Morant', 'De\'Aaron Fox'],
+        exemplars: ['Anthony Edwards', 'Ja Morant', 'Tyrese Maxey'],
         metrics: { pts_per_100: 30.4, ast_per_100: 6.9, reb_per_100: 6.2, stl_per_100: 1.6, blk_per_100: 0.6, three_pt_rate: 31.8, ortg: 116, drtg: 113 },
       },
     },
@@ -347,7 +345,7 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 51,
-        exemplars: ['Bam Adebayo', 'Evan Mobley', 'Jaren Jackson Jr.'],
+        exemplars: ['Evan Mobley', 'Bam Adebayo', 'Jaren Jackson Jr.'],
         metrics: { pts_per_100: 21.8, ast_per_100: 4.5, reb_per_100: 12.2, stl_per_100: 1.5, blk_per_100: 2.2, three_pt_rate: 27.6, ortg: 117, drtg: 107 },
       },
     },
@@ -375,73 +373,112 @@ export const ARCHETYPES = [
       },
       '2020s': {
         cohort_size: 52,
-        exemplars: ['Malik Monk', 'Jordan Clarkson', 'Payton Pritchard'],
+        exemplars: ['Payton Pritchard', 'Naz Reid', 'Malik Monk'],
         metrics: { pts_per_100: 28.9, ast_per_100: 6.1, reb_per_100: 4.8, stl_per_100: 1.2, blk_per_100: 0.4, three_pt_rate: 45.2, ortg: 116, drtg: 116 },
       },
     },
   },
 ];
 
+// Player-first trending matchups targeting young NBA fans
 export const PRESET_DUELS = [
   {
     id: 'flagship',
-    label: "'90s Two-Way Wing vs '20s Stretch Five",
+    label: "MJ ('90s) vs. Wemby ('20s)",
     a: 'two-way-wing',
     eraA: '1990s',
+    playerA: 'Michael Jordan',
     b: 'stretch-five',
     eraB: '2020s',
+    playerB: 'Victor Wembanyama',
     split: 'regular',
     tier: 'p50',
   },
   {
-    id: 'pg-evolution',
-    label: "'90s Floor General vs '20s Heliocentric",
-    a: 'floor-general-pg',
-    eraA: '1990s',
-    b: 'heliocentric-creator',
-    eraB: '2020s',
-    split: 'regular',
-    tier: 'p50',
-  },
-  {
-    id: 'big-clash',
-    label: "'90s Post Bruiser vs '20s Switchable 4",
-    a: 'post-hub-big',
-    eraA: '1990s',
-    b: 'switchable-four',
-    eraB: '2020s',
+    id: 'ant-kobe',
+    label: "Ant Edwards ('20s) vs. Kobe ('00s)",
+    a: 'slashing-guard',
+    eraA: '2020s',
+    playerA: 'Anthony Edwards',
+    b: 'two-way-wing',
+    eraB: '2000s',
+    playerB: 'Kobe Bryant',
     split: 'playoffs',
     tier: 'p75',
   },
   {
-    id: 'era-shift',
-    label: "Era Shift: '90s vs '20s Stretch Five",
-    a: 'stretch-five',
+    id: 'shaq-wemby',
+    label: "Prime Shaq ('90s) vs. Jokić ('20s)",
+    a: 'post-hub-big',
     eraA: '1990s',
+    playerA: "Shaquille O'Neal",
     b: 'stretch-five',
     eraB: '2020s',
+    playerB: 'Nikola Jokić',
+    split: 'regular',
+    tier: 'p75',
+  },
+  {
+    id: 'sga-ai',
+    label: "SGA ('20s) vs. Iverson ('00s)",
+    a: 'heliocentric-creator',
+    eraA: '2020s',
+    playerA: 'Shai Gilgeous-Alexander',
+    b: 'heliocentric-creator',
+    eraB: '2000s',
+    playerB: 'Allen Iverson',
+    split: 'regular',
+    tier: 'p50',
+  },
+  {
+    id: 'steph-reggie',
+    label: "Steph ('10s) vs. Reggie ('90s)",
+    a: 'movement-shooter',
+    eraA: '2010s',
+    playerA: 'Stephen Curry',
+    b: 'movement-shooter',
+    eraB: '1990s',
+    playerB: 'Reggie Miller',
+    split: 'regular',
+    tier: 'p50',
+  },
+  {
+    id: 'flagg-pippen',
+    label: "Cooper Flagg ('20s) vs. Pippen ('90s)",
+    a: 'two-way-wing',
+    eraA: '2020s',
+    playerA: 'Cooper Flagg',
+    b: 'point-forward',
+    eraB: '1990s',
+    playerB: 'Scottie Pippen',
     split: 'regular',
     tier: 'p50',
   },
 ];
 
-// Additional famous player aliases & nicknames mapped to their closest archetype + era
 export const PLAYER_ALIASES = [
-  { name: 'MJ (Michael Jordan)', aliases: ['mj', 'air jordan'], slug: 'two-way-wing', era: '1990s' },
-  { name: 'Shaq (Shaquille O\'Neal)', aliases: ['shaq'], slug: 'post-hub-big', era: '1990s' },
-  { name: 'Steph Curry', aliases: ['steph', 'chef curry'], slug: 'movement-shooter', era: '2010s' },
-  { name: 'Joker (Nikola Jokić)', aliases: ['joker', 'jokic'], slug: 'stretch-five', era: '2020s' },
-  { name: 'KAT (Karl-Anthony Towns)', aliases: ['kat'], slug: 'stretch-five', era: '2020s' },
-  { name: 'SGA (Shai Gilgeous-Alexander)', aliases: ['sga', 'shai'], slug: 'heliocentric-creator', era: '2020s' },
+  { name: 'Michael Jordan', aliases: ['mj', 'air jordan', 'goat'], slug: 'two-way-wing', era: '1990s' },
+  { name: "Shaquille O'Neal", aliases: ['shaq', 'diesel'], slug: 'post-hub-big', era: '1990s' },
+  { name: 'Stephen Curry', aliases: ['steph', 'chef curry'], slug: 'movement-shooter', era: '2010s' },
+  { name: 'Victor Wembanyama', aliases: ['wemby', 'alien', 'wembanyama'], slug: 'stretch-five', era: '2020s' },
+  { name: 'Nikola Jokić', aliases: ['joker', 'jokic'], slug: 'stretch-five', era: '2020s' },
+  { name: 'Chet Holmgren', aliases: ['chet'], slug: 'stretch-five', era: '2020s' },
+  { name: 'Karl-Anthony Towns', aliases: ['kat'], slug: 'stretch-five', era: '2020s' },
+  { name: 'Shai Gilgeous-Alexander', aliases: ['sga', 'shai'], slug: 'heliocentric-creator', era: '2020s' },
   { name: 'Luka Dončić', aliases: ['luka', 'doncic'], slug: 'heliocentric-creator', era: '2020s' },
-  { name: 'CP3 (Chris Paul)', aliases: ['cp3'], slug: 'floor-general-pg', era: '2000s' },
-  { name: 'AI (Allen Iverson)', aliases: ['ai', 'the answer'], slug: 'heliocentric-creator', era: '2000s' },
-  { name: 'Kevin Durant', aliases: ['kd', 'durant'], slug: 'two-way-wing', era: '2010s' },
+  { name: 'Cade Cunningham', aliases: ['cade'], slug: 'heliocentric-creator', era: '2020s' },
+  { name: 'Anthony Edwards', aliases: ['ant', 'ant-man', 'antman'], slug: 'slashing-guard', era: '2020s' },
+  { name: 'Cooper Flagg', aliases: ['flagg', 'coop'], slug: 'two-way-wing', era: '2020s' },
+  { name: 'Amen Thompson', aliases: ['amen'], slug: 'point-forward', era: '2020s' },
+  { name: 'Tyrese Maxey', aliases: ['maxey'], slug: 'slashing-guard', era: '2020s' },
+  { name: 'Jalen Brunson', aliases: ['brunson'], slug: 'floor-general-pg', era: '2020s' },
+  { name: 'Chris Paul', aliases: ['cp3'], slug: 'floor-general-pg', era: '2000s' },
+  { name: 'Allen Iverson', aliases: ['ai', 'the answer'], slug: 'heliocentric-creator', era: '2000s' },
+  { name: 'Kevin Durant', aliases: ['kd', 'durant', 'slim reaper'], slug: 'two-way-wing', era: '2010s' },
   { name: 'Dirk Nowitzki', aliases: ['dirk'], slug: 'stretch-five', era: '2000s' },
-  { name: 'Victor Wembanyama', aliases: ['wemby', 'wembanyama'], slug: 'stretch-five', era: '2020s' },
-  { name: 'Jayson Tatum', aliases: ['tatum'], slug: 'two-way-wing', era: '2020s' },
-  { name: 'Ant (Anthony Edwards)', aliases: ['ant', 'ant-man'], slug: 'slashing-guard', era: '2020s' },
   { name: 'Giannis Antetokounmpo', aliases: ['greek freak', 'giannis'], slug: 'point-forward', era: '2010s' },
-  { name: 'D-Wade (Dwyane Wade)', aliases: ['d-wade', 'dwade'], slug: 'slashing-guard', era: '2000s' },
+  { name: 'Dwyane Wade', aliases: ['d-wade', 'dwade', 'flash'], slug: 'slashing-guard', era: '2000s' },
+  { name: 'Kobe Bryant', aliases: ['kobe', 'mamba'], slug: 'two-way-wing', era: '2000s' },
+  { name: 'LeBron James', aliases: ['bron', 'king james', 'lebron'], slug: 'point-forward', era: '2010s' },
+  { name: 'Jaylen Brown', aliases: ['jb'], slug: 'two-way-wing', era: '2020s' },
 ];
-

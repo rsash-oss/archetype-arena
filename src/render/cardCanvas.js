@@ -1,6 +1,7 @@
-// Renders pixel-crisp 1080x1920 (9:16 Reels/Shorts) & 1080x1350 (4:5 IG Post) duel cards
-// with zero-overflow text bounds, high-energy Gen-Z Reel motion choreography (card slam,
-// VS shockwave, odometer stat counters, kinetic captions), and MP4-first muxed audio export.
+// Renders modern 2026 sports-broadcast 1080x1920 (9:16 Reels/Shorts) & 1080x1350 (4:5 Post) cards
+// Player-first hero cards (headliner star + jersey crest + 2K-style OVR + archetype pill),
+// visual comparison bar stat modules, high-energy Gen-Z motion choreography, kinetic captions,
+// and native MP4 (H.264 + AAC) muxed audio export.
 
 import { scheduleReelAudioBed } from '../engine/speechEngine.js';
 
@@ -100,7 +101,6 @@ function fitParagraph(ctx, text, maxWidth, maxLines, sizes, weight, family) {
   return { size: smallest, lines: wrapTextBounded(ctx, text, maxWidth, maxLines) };
 }
 
-// Split script into punchy 4-5 word kinetic caption chunks for burned-in Reel subtitles
 function getActiveCaptionChunk(scriptText, progress) {
   const words = String(scriptText || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
   if (!words.length) return null;
@@ -116,7 +116,6 @@ function getActiveCaptionChunk(scriptText, progress) {
   }
   if (cur.length) chunks.push(cur);
 
-  // Map progress (0.03..0.96) smoothly across chunks & active word index
   const norm = Math.max(0, Math.min(0.999, (progress - 0.02) / 0.94));
   const totalWords = words.length;
   const globalWordIdx = Math.min(totalWords - 1, Math.floor(norm * totalWords));
@@ -124,10 +123,7 @@ function getActiveCaptionChunk(scriptText, progress) {
   let offset = 0;
   for (const chunk of chunks) {
     if (globalWordIdx < offset + chunk.length) {
-      return {
-        words: chunk,
-        activeIdx: globalWordIdx - offset,
-      };
+      return { words: chunk, activeIdx: globalWordIdx - offset };
     }
     offset += chunk.length;
   }
@@ -146,7 +142,6 @@ function formatOdometerVal(rawStr, factor) {
   return hasPct ? `${formatted}%` : formatted;
 }
 
-// Detect best browser-supported video codec — strongly prefers native H.264/AAC MP4!
 export function getBestVideoFormat() {
   if (typeof MediaRecorder === 'undefined') {
     return { supported: false, mimeType: '', ext: 'mp4', label: 'Unsupported' };
@@ -169,11 +164,11 @@ export function getBestVideoFormat() {
 
 export function renderInstagramCard(canvas, duel, options = {}) {
   const {
-    theme = 'editorial', // 'editorial' | 'broadcast'
-    format = 'reel', // 'reel' (1080x1920) | 'post' (1080x1350)
+    theme = 'broadcast', // DEFAULT: modern 'broadcast' (Courtside Dark) | 'editorial' (Studio Light)
+    format = 'reel', // DEFAULT: 'reel' (1080x1920) | 'post' (1080x1350)
     watermark = true,
     plainEnglish = true,
-    progress = 1, // 0..1 for animated Reel rendering; 1 = final static frame
+    progress = 1,
     scriptText = '',
     burnCaptions = true,
   } = options;
@@ -189,40 +184,45 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   const isDark = theme === 'broadcast';
   const palette = isDark
     ? {
-        bg: '#111418',
-        surface: '#1A1F26',
-        border: '#2D3642',
-        ink: '#F6F4EE',
-        muted: '#9CA6B2',
-        ring: '#2D3644',
-        ringMid: '#4A576B',
-        accentA: '#F26430',
-        accentB: '#1CC5D1',
-        captionBg: 'rgba(12, 15, 19, 0.90)',
+        bg: '#0B0E14',
+        surface: '#141923',
+        surfaceElevated: '#1B2230',
+        border: '#273142',
+        ink: '#F8FAFC',
+        muted: '#94A3B8',
+        ring: '#242F40',
+        ringMid: '#3E4F69',
+        accentA: '#FF5E2B',
+        accentB: '#00D1DF',
+        pillBg: '#1F2736',
+        barTrack: '#222B3B',
+        captionBg: 'rgba(8, 11, 16, 0.92)',
       }
     : {
-        bg: '#F5F2EB',
+        bg: '#F4F1EA',
         surface: '#FFFFFF',
-        border: '#DDD6C9',
-        ink: '#141619',
-        muted: '#5A616B',
+        surfaceElevated: '#FAF8F4',
+        border: '#DCD5C7',
+        ink: '#12151A',
+        muted: '#586270',
         ring: '#E3DDD2',
         ringMid: '#BFB6A4',
-        accentA: '#C84B24',
-        accentB: '#0F6B75',
-        captionBg: 'rgba(20, 22, 25, 0.92)',
+        accentA: '#D14B1F',
+        accentB: '#0D7885',
+        pillBg: '#EFEAE0',
+        barTrack: '#EAE4D8',
+        captionBg: 'rgba(18, 21, 26, 0.94)',
       };
 
   const sans = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   const display = '"Space Grotesk", "Inter", -apple-system, sans-serif';
   const mono = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
 
-  // Safe layout coordinates (Reels reserves top 140px & bottom 250px for IG/TikTok UI chrome)
-  const padX = isReel ? 74 : 64;
+  const padX = isReel ? 68 : 60;
   const contentW = W - padX * 2;
-  const topOffset = isReel ? 136 : 0;
+  const topOffset = isReel ? 128 : 0;
 
-  // High-energy 4-beat Reel choreography
+  // High-energy 4-beat choreography
   const pHeader = easeOutCubic(phase(progress, 0.0, 0.10));
   const pSlamA = easeOutBack(phase(progress, 0.03, 0.16));
   const pSlamB = easeOutBack(phase(progress, 0.06, 0.19));
@@ -235,15 +235,29 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   const pInsight = easeOutBack(phase(progress, 0.68, 0.80));
   const pInsightReveal = phase(progress, 0.73, 0.92);
 
-  // Background fill
+  // --- Modern Courtside Studio Background with Subtle Rim Lighting ---
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle dynamic diagonal slash wipe during opening clash (kinetic Gen-Z energy)
-  if (isAnimating && progress < 0.26) {
-    const wipe = easeOutCubic(phase(progress, 0.0, 0.24));
+  if (isDark) {
+    const glowA = ctx.createRadialGradient(padX + 120, topOffset + 220, 10, padX + 120, topOffset + 220, 560);
+    glowA.addColorStop(0, 'rgba(255, 94, 43, 0.18)');
+    glowA.addColorStop(1, 'rgba(255, 94, 43, 0)');
+    ctx.fillStyle = glowA;
+    ctx.fillRect(0, 0, W, H);
+
+    const glowB = ctx.createRadialGradient(W - padX - 120, topOffset + 240, 10, W - padX - 120, topOffset + 240, 560);
+    glowB.addColorStop(0, 'rgba(0, 209, 223, 0.16)');
+    glowB.addColorStop(1, 'rgba(0, 209, 223, 0)');
+    ctx.fillStyle = glowB;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Opening diagonal flash slash while animating
+  if (isAnimating && progress < 0.25) {
+    const wipe = easeOutCubic(phase(progress, 0.0, 0.23));
     ctx.save();
-    ctx.globalAlpha = (1 - wipe) * 0.12;
+    ctx.globalAlpha = (1 - wipe) * 0.16;
     ctx.fillStyle = palette.accentA;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -263,12 +277,12 @@ export function renderInstagramCard(canvas, duel, options = {}) {
     ctx.restore();
   }
 
-  // Top split accent bar (or 4-segment Reels Story progress bar while animating!)
+  // Top Story Progress Bar (animated) or Dual Color Rule (static)
   if (isAnimating) {
     const segCount = 4;
     const segGap = 10;
     const segW = (contentW - segGap * (segCount - 1)) / segCount;
-    const segY = isReel ? 84 : 18;
+    const segY = isReel ? 78 : 16;
     for (let s = 0; s < segCount; s++) {
       const sx = padX + s * (segW + segGap);
       const segFill = Math.max(0, Math.min(1, progress * segCount - s));
@@ -283,164 +297,209 @@ export function renderInstagramCard(canvas, duel, options = {}) {
     }
   } else {
     ctx.fillStyle = palette.accentA;
-    ctx.fillRect(0, 0, W / 2, 10);
+    ctx.fillRect(0, 0, W / 2, 8);
     ctx.fillStyle = palette.accentB;
-    ctx.fillRect(W / 2, 0, W / 2, 10);
+    ctx.fillRect(W / 2, 0, W / 2, 8);
   }
 
-  // --- Header Row ---
+  // --- Broadcast Top Masthead ---
   ctx.save();
   ctx.globalAlpha = pHeader;
-  const headerY = topOffset + 58;
+  const headerY = topOffset + 46;
   ctx.fillStyle = palette.muted;
-  ctx.font = `700 20px ${mono}`;
+  ctx.font = `700 18px ${mono}`;
   ctx.textAlign = 'left';
-  ctx.fillText('ARCHETYPE ARENA  ·  NBA CROSS-ERA DUEL', padX, headerY);
+  ctx.fillText('ARCHETYPE ARENA  ·  ERA DUEL', padX, headerY);
 
-  const splitText = duel.split === 'playoffs' ? 'PLAYOFFS' : 'REGULAR';
-  const tierText = duel.tier.toUpperCase();
+  const splitTag = duel.split === 'playoffs' ? 'PLAYOFFS' : 'REGULAR SEASON';
   ctx.textAlign = 'right';
-  ctx.fillText(`${splitText}  ·  ${tierText} COHORT`, W - padX, headerY);
-
-  // Kinetic animated divider sweep
-  ctx.strokeStyle = palette.border;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(padX, headerY + 20);
-  ctx.lineTo(padX + contentW * pHeader, headerY + 20);
-  ctx.stroke();
+  ctx.fillText(`${splitTag}  ·  ${duel.tier.toUpperCase()}`, W - padX, headerY);
 
   if (isReel) {
+    // Punchy Sports Headline: "MJ vs WEMBY"
+    const heroHeadline = `${duel.sideA.shortName.toUpperCase()}  vs  ${duel.sideB.shortName.toUpperCase()}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = palette.ink;
-    const reelHeadline = duel.sideA.slug === duel.sideB.slug
-      ? `Era Evolution: ${duel.sideA.label}`
-      : `${duel.sideA.eraShort} ${duel.sideA.label} vs ${duel.sideB.eraShort} ${duel.sideB.label}`;
-    fitSingleLineFont(ctx, reelHeadline, contentW, 40, 26, 700, display);
-    ctx.fillText(reelHeadline, padX, headerY + 72);
+    const hlSize = fitSingleLineFont(ctx, heroHeadline, contentW, 54, 34, 700, display);
+    ctx.font = `700 ${hlSize}px ${display}`;
+    ctx.fillText(heroHeadline, padX, headerY + 60);
   }
   ctx.restore();
 
-  // --- Hero Matchup Columns (Spring Slam In + Zero Overflow) ---
-  const heroY = isReel ? headerY + 98 : 112;
-  const colGap = 36;
+  // --- Player-Centric Broadcast Hero Cards (Monogram Crest + OVR + Headliner Star + Archetype Pill) ---
+  const heroY = isReel ? headerY + 86 : 74;
+  const colGap = 32;
   const colW = (contentW - colGap) / 2;
-  const colH = isReel ? 200 : 196;
+  const colH = isReel ? 236 : 218;
 
-  const drawHeroBox = (x, side, accentColor, isLeft, slamVal) => {
+  const drawPlayerHeroCard = (x, side, accentColor, isLeft, slamVal) => {
     ctx.save();
     ctx.globalAlpha = Math.min(1, slamVal * 1.4);
-    const offset = (1 - slamVal) * (isLeft ? -140 : 140);
-    ctx.translate(offset, 0);
+    ctx.translate((1 - slamVal) * (isLeft ? -140 : 140), 0);
 
-    drawRoundedRect(ctx, x, heroY, colW, colH, 18);
+    // Card shell
+    drawRoundedRect(ctx, x, heroY, colW, colH, 22);
     ctx.fillStyle = palette.surface;
     ctx.fill();
     ctx.strokeStyle = palette.border;
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    const stripX = isLeft ? x + 18 : x + colW - 30;
-    drawRoundedRect(ctx, stripX, heroY + 20, 12, colH - 40, 6);
+    // Subtle top accent band inside card
+    ctx.save();
+    drawRoundedRect(ctx, x, heroY, colW, colH, 22);
+    ctx.clip();
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(x, heroY, colW, 6);
+
+    // Giant faint era watermark in bottom-right corner of card
+    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.04)';
+    ctx.font = `700 112px ${display}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(side.eraShort, x + colW - 10, heroY + colH + 14);
+    ctx.restore();
+
+    // Inner safe padding (leaves clearance near VS circle)
+    const padL = isLeft ? 22 : 34;
+    const padR = isLeft ? 34 : 22;
+    const innerX = x + padL;
+    const innerW = colW - padL - padR;
+
+    // Top row inside card: Jersey Crest Monogram + 2K-style OVR pill
+    const crestSize = 54;
+    drawRoundedRect(ctx, innerX, heroY + 22, crestSize, crestSize, 14);
     ctx.fillStyle = accentColor;
     ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 ${side.initials.length > 2 ? 19 : 24}px ${display}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(side.initials, innerX + crestSize / 2, heroY + 22 + crestSize / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
 
-    const textX = isLeft ? x + 44 : x + 36;
-    const textMaxW = colW - 84;
-
+    // OVR Badge
+    const ovrW = 104;
+    const ovrH = 38;
+    const ovrX = x + colW - padR - ovrW;
+    drawRoundedRect(ctx, ovrX, heroY + 28, ovrW, ovrH, 10);
+    ctx.fillStyle = palette.pillBg;
+    ctx.fill();
     ctx.textAlign = 'left';
-    ctx.fillStyle = accentColor;
-    ctx.font = `700 20px ${mono}`;
-    ctx.fillText(
-      plainEnglish ? `${side.era} · ${side.cohort_size} players` : `${side.era}  ·  n=${side.cohort_size}`,
-      textX,
-      heroY + 46
-    );
-
-    ctx.fillStyle = palette.ink;
-    const titleSize = fitSingleLineFont(ctx, side.label, textMaxW, 31, 22, 700, display);
-    ctx.font = `700 ${titleSize}px ${display}`;
-    ctx.fillText(side.label, textX, heroY + 88);
-
     ctx.fillStyle = palette.muted;
-    ctx.font = `500 19px ${sans}`;
-    const playerText = side.exemplars.slice(0, 3).join(' · ');
-    const playerLines = wrapTextBounded(ctx, playerText, textMaxW, 2);
-    playerLines.forEach((ln, idx) => {
-      ctx.fillText(ln, textX, heroY + 126 + idx * 27);
+    ctx.font = `700 15px ${mono}`;
+    ctx.fillText('OVR', ovrX + 12, heroY + 52);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = accentColor;
+    ctx.font = `700 24px ${mono}`;
+    ctx.fillText(String(side.ovr), ovrX + ovrW - 12, heroY + 54);
+
+    // HEADLINER PLAYER NAME (Auto-fitted uppercase, zero overflow)
+    const starUpper = side.headliner.toUpperCase();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = palette.ink;
+    const nameSize = fitSingleLineFont(ctx, starUpper, innerW, 29, 19, 700, display);
+    ctx.font = `700 ${nameSize}px ${display}`;
+    ctx.fillText(starUpper, innerX, heroY + 118);
+
+    // Era + Archetype Pill
+    const archTag = `${side.era} · ${side.label.toUpperCase()}`;
+    const tagSize = fitSingleLineFont(ctx, archTag, innerW - 18, 15, 12, 700, mono);
+    ctx.font = `700 ${tagSize}px ${mono}`;
+    const pillW = Math.min(innerW, ctx.measureText(archTag).width + 22);
+    drawRoundedRect(ctx, innerX, heroY + 132, pillW, 30, 8);
+    ctx.fillStyle = accentColor + '24';
+    ctx.fill();
+    ctx.fillStyle = accentColor;
+    ctx.fillText(archTag, innerX + 11, heroY + 152);
+
+    // Compact Peer Cohort Line (strictly bounded to 1-2 clean lines)
+    ctx.fillStyle = palette.muted;
+    ctx.font = `500 16px ${sans}`;
+    const peers = side.exemplars.filter((p) => p !== side.headliner).slice(0, 2);
+    const peerLine = peers.length
+      ? `Style peers: ${peers.join(', ')} (${side.cohort_size})`
+      : `${side.cohort_size} ${side.era} players averaged`;
+    const wrappedPeers = wrapTextBounded(ctx, peerLine, innerW, 2);
+    wrappedPeers.forEach((ln, idx) => {
+      ctx.fillText(ln, innerX, heroY + 188 + idx * 22);
     });
 
     ctx.restore();
   };
 
-  drawHeroBox(padX, duel.sideA, palette.accentA, true, pSlamA);
-  drawHeroBox(padX + colW + colGap, duel.sideB, palette.accentB, false, pSlamB);
+  drawPlayerHeroCard(padX, duel.sideA, palette.accentA, true, pSlamA);
+  drawPlayerHeroCard(padX + colW + colGap, duel.sideB, palette.accentB, false, pSlamB);
 
-  // Center VS Badge + Shockwave Impact Ring
+  // Center VS Medallion + Shockwave Ring
   const vsX = W / 2;
   const vsY = heroY + colH / 2;
   if (isAnimating && pVsImpact > 0 && pVsImpact < 1) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(vsX, vsY, 28 + pVsImpact * 88, 0, Math.PI * 2);
+    ctx.arc(vsX, vsY, 30 + pVsImpact * 94, 0, Math.PI * 2);
     ctx.strokeStyle = palette.accentA;
-    ctx.globalAlpha = (1 - pVsImpact) * 0.65;
-    ctx.lineWidth = 6 * (1 - pVsImpact);
+    ctx.globalAlpha = (1 - pVsImpact) * 0.7;
+    ctx.lineWidth = 7 * (1 - pVsImpact);
     ctx.stroke();
     ctx.restore();
   }
 
   ctx.save();
   ctx.translate(vsX, vsY);
-  const vsS = Math.max(0.01, pVsScale);
-  ctx.scale(vsS, vsS);
+  const sv = Math.max(0.01, pVsScale);
+  ctx.scale(sv, sv);
   ctx.beginPath();
-  ctx.arc(0, 0, 29, 0, Math.PI * 2);
+  ctx.arc(0, 0, 31, 0, Math.PI * 2);
   ctx.fillStyle = palette.ink;
   ctx.fill();
   ctx.strokeStyle = palette.bg;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
   ctx.stroke();
   ctx.fillStyle = palette.bg;
-  ctx.font = `700 20px ${display}`;
+  ctx.font = `700 22px ${display}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('VS', 0, 1);
   ctx.restore();
 
-  // --- Radar Chart Box (Zoom-In + Kinetic Dual Sweep + Ticking Score) ---
-  const radarBoxY = heroY + colH + (isReel ? 24 : 22);
-  const radarBoxH = isReel ? 580 : 520;
+  // --- Modern Broadcast Radar Arena ---
+  const radarBoxY = heroY + colH + (isReel ? 22 : 18);
+  const radarBoxH = isReel ? 560 : 492;
 
   ctx.save();
   ctx.globalAlpha = pRadarZoom;
-  drawRoundedRect(ctx, padX, radarBoxY, contentW, radarBoxH, 22);
+  drawRoundedRect(ctx, padX, radarBoxY, contentW, radarBoxH, 24);
   ctx.fillStyle = palette.surface;
   ctx.fill();
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = palette.muted;
-  ctx.font = `600 16px ${mono}`;
-  ctx.fillText(
-    plainEnglish ? '6-SKILL ERA RANK (OUTWARD = STRONGER)' : 'ERA-ADJUSTED PERCENTILE RANK (0–100)',
-    padX + 26,
-    radarBoxY + 34
-  );
-
-  // Live ticking score badge during polygon sweep
+  // Broadcast Scoreboard Header Pill inside Radar Card
   const shownWinsA = isAnimating ? Math.round(duel.score.winsA * pPolyA) : duel.score.winsA;
   const shownWinsB = isAnimating ? Math.round(duel.score.winsB * pPolyB) : duel.score.winsB;
-  ctx.textAlign = 'right';
-  ctx.fillStyle = palette.ink;
+  const sbW = 360;
+  const sbH = 40;
+  const sbX = (W - sbW) / 2;
+  const sbY = radarBoxY + 18;
+  drawRoundedRect(ctx, sbX, sbY, sbW, sbH, 999);
+  ctx.fillStyle = palette.pillBg;
+  ctx.fill();
+
   ctx.font = `700 17px ${mono}`;
-  ctx.fillText(`6-SKILL SCORE  ${shownWinsA} – ${shownWinsB}`, W - padX - 26, radarBoxY + 34);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = palette.accentA;
+  ctx.fillText(`${duel.sideA.shortName.toUpperCase()}  ${shownWinsA}`, W / 2 - 14, sbY + 26);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = palette.muted;
+  ctx.fillText('—', W / 2, sbY + 25);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = palette.accentB;
+  ctx.fillText(`${shownWinsB}  ${duel.sideB.shortName.toUpperCase()}`, W / 2 + 14, sbY + 26);
 
   const cx = W / 2;
-  const cy = radarBoxY + radarBoxH / 2 + 16;
-  const maxR = (isReel ? 188 : 168) * (0.86 + 0.14 * pRadarZoom);
+  const cy = radarBoxY + radarBoxH / 2 + 24;
+  const maxR = (isReel ? 178 : 154) * (0.86 + 0.14 * pRadarZoom);
   const axes = duel.axisComparison;
   const count = axes.length;
 
@@ -458,13 +517,18 @@ export function renderInstagramCard(canvas, duel, options = {}) {
       else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
+    if (pct === 100 && isDark) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+      ctx.fill();
+    }
     ctx.strokeStyle = pct === 50 ? palette.ringMid : palette.ring;
-    ctx.lineWidth = pct === 50 ? 2.2 : 1.4;
-    ctx.setLineDash(pct === 50 ? [7, 7] : []);
+    ctx.lineWidth = pct === 50 ? 2 : 1.4;
+    ctx.setLineDash(pct === 50 ? [6, 6] : []);
     ctx.stroke();
   }
   ctx.setLineDash([]);
 
+  // Spokes & Winner-Highlighted Axis Labels
   axes.forEach((axis, idx) => {
     const end = polar(idx, 100);
     ctx.beginPath();
@@ -474,15 +538,15 @@ export function renderInstagramCard(canvas, duel, options = {}) {
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    const lbl = polar(idx, 123);
+    const lbl = polar(idx, 124);
     const isTop = idx === 0;
     const isBottom = idx === 3;
     ctx.textAlign = isTop || isBottom ? 'center' : lbl.x > cx ? 'left' : 'right';
     const yOff = isTop ? -14 : isBottom ? 12 : 2;
-    const axisName = plainEnglish ? (axis.plainShort || axis.short) : axis.short;
+    const axisName = (plainEnglish ? (axis.plainShort || axis.short) : axis.short).toUpperCase();
 
-    ctx.fillStyle = palette.ink;
-    ctx.font = `700 20px ${mono}`;
+    ctx.fillStyle = axis.winner === 'A' ? palette.accentA : axis.winner === 'B' ? palette.accentB : palette.ink;
+    ctx.font = `700 19px ${mono}`;
     ctx.fillText(axisName, lbl.x, lbl.y + yOff);
 
     const suffix = axis.unit === '%' ? '%' : '';
@@ -502,20 +566,19 @@ export function renderInstagramCard(canvas, duel, options = {}) {
       else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    ctx.fillStyle = color + '36';
+    ctx.fillStyle = color + '38';
     ctx.fill();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 4.5;
+    ctx.lineWidth = 4.6;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
     axes.forEach((axis, idx) => {
       const animatedPct = 8 + (axis[field] - 8) * animFactor;
       const p = polar(idx, animatedPct);
-      // Subtle animated pulse ring on vertices during sweep
       if (isAnimating && animFactor < 0.98) {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 14, 0, Math.PI * 2);
         ctx.fillStyle = color + '33';
         ctx.fill();
       }
@@ -524,7 +587,7 @@ export function renderInstagramCard(canvas, duel, options = {}) {
       ctx.fillStyle = color;
       ctx.fill();
       ctx.strokeStyle = palette.surface;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     });
     ctx.restore();
@@ -534,16 +597,40 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   drawPoly('pctB', palette.accentB, pPolyB);
   ctx.restore();
 
-  // --- Key Stat Strip (Spring Pop + Rolling Odometer Counters) ---
-  const stripY = radarBoxY + radarBoxH + (isReel ? 22 : 20);
-  const stripH = isReel ? 128 : 122;
+  // --- Visual Comparison Bar Stat Modules (4 Tiles with Odometer Roll + Bars) ---
+  const stripY = radarBoxY + radarBoxH + (isReel ? 20 : 18);
+  const stripH = isReel ? 156 : 138;
   const stripMetrics = [
-    { label: plainEnglish ? 'SCORING' : 'PTS / 100', a: String(duel.sideA.metrics.pts_per_100), b: String(duel.sideB.metrics.pts_per_100) },
-    { label: plainEnglish ? 'OFFENSE' : 'OFF RATING', a: String(duel.sideA.metrics.ortg), b: String(duel.sideB.metrics.ortg) },
-    { label: plainEnglish ? 'DEFENSE ↓' : 'DEF RATING', a: String(duel.sideA.metrics.drtg), b: String(duel.sideB.metrics.drtg) },
-    { label: plainEnglish ? '3-PT RATE' : '3PA RATE', a: `${duel.sideA.metrics.three_pt_rate}%`, b: `${duel.sideB.metrics.three_pt_rate}%` },
+    {
+      label: plainEnglish ? 'SCORING' : 'PTS / 100',
+      a: String(duel.sideA.metrics.pts_per_100),
+      b: String(duel.sideB.metrics.pts_per_100),
+      pctA: duel.sideA.radarPercentiles.pts_per_100,
+      pctB: duel.sideB.radarPercentiles.pts_per_100,
+    },
+    {
+      label: plainEnglish ? 'OFFENSE' : 'OFF RATING',
+      a: String(duel.sideA.metrics.ortg),
+      b: String(duel.sideB.metrics.ortg),
+      pctA: duel.sideA.radarPercentiles.ortg,
+      pctB: duel.sideB.radarPercentiles.ortg,
+    },
+    {
+      label: plainEnglish ? 'DEFENSE ↓' : 'DEF RATING',
+      a: String(duel.sideA.metrics.drtg),
+      b: String(duel.sideB.metrics.drtg),
+      pctA: duel.sideA.radarPercentiles.drtg,
+      pctB: duel.sideB.radarPercentiles.drtg,
+    },
+    {
+      label: plainEnglish ? '3-PT RANGE' : '3PA RATE',
+      a: `${duel.sideA.metrics.three_pt_rate}%`,
+      b: `${duel.sideB.metrics.three_pt_rate}%`,
+      pctA: duel.sideA.radarPercentiles.three_pt_rate,
+      pctB: duel.sideB.radarPercentiles.three_pt_rate,
+    },
   ];
-  const tileGap = 16;
+  const tileGap = 14;
   const tileW = (contentW - tileGap * 3) / 4;
 
   stripMetrics.forEach((m, i) => {
@@ -552,10 +639,10 @@ export function renderInstagramCard(canvas, duel, options = {}) {
     const numRoll = easeOutCubic(rawTileP);
     ctx.save();
     ctx.globalAlpha = Math.min(1, rawTileP * 2);
-    ctx.translate(0, (1 - tilePop) * 28);
+    ctx.translate(0, (1 - tilePop) * 26);
 
     const x = padX + i * (tileW + tileGap);
-    drawRoundedRect(ctx, x, stripY, tileW, stripH, 16);
+    drawRoundedRect(ctx, x, stripY, tileW, stripH, 18);
     ctx.fillStyle = palette.surface;
     ctx.fill();
     ctx.strokeStyle = palette.border;
@@ -564,67 +651,74 @@ export function renderInstagramCard(canvas, duel, options = {}) {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = palette.muted;
-    ctx.font = `700 15px ${mono}`;
-    ctx.fillText(m.label, x + tileW / 2, stripY + 29);
+    ctx.font = `700 14px ${mono}`;
+    ctx.fillText(m.label, x + tileW / 2, stripY + 28);
 
-    const innerPad = 18;
-    const row1Y = stripY + (isReel ? 68 : 65);
-    const row2Y = stripY + (isReel ? 104 : 100);
+    const ip = 16;
+    const barW = tileW - ip * 2;
+    const row1Y = stripY + (isReel ? 64 : 58);
+    const row2Y = stripY + (isReel ? 114 : 102);
 
-    // Row A
-    ctx.beginPath();
-    ctx.arc(x + innerPad + 5, row1Y - 7, 5, 0, Math.PI * 2);
-    ctx.fillStyle = palette.accentA;
-    ctx.fill();
+    // Side A value + mini visual bar
     ctx.textAlign = 'left';
     ctx.fillStyle = palette.muted;
-    ctx.font = `600 15px ${mono}`;
-    ctx.fillText(duel.sideA.eraShort, x + innerPad + 18, row1Y - 1);
+    ctx.font = `700 14px ${mono}`;
+    ctx.fillText(duel.sideA.initials, x + ip, row1Y);
     ctx.textAlign = 'right';
     ctx.fillStyle = palette.accentA;
-    ctx.font = `700 24px ${mono}`;
-    ctx.fillText(formatOdometerVal(m.a, numRoll), x + tileW - innerPad, row1Y);
+    ctx.font = `700 22px ${mono}`;
+    ctx.fillText(formatOdometerVal(m.a, numRoll), x + tileW - ip, row1Y);
 
-    // Row B
-    ctx.beginPath();
-    ctx.arc(x + innerPad + 5, row2Y - 7, 5, 0, Math.PI * 2);
-    ctx.fillStyle = palette.accentB;
+    drawRoundedRect(ctx, x + ip, row1Y + 8, barW, 8, 4);
+    ctx.fillStyle = palette.barTrack;
     ctx.fill();
+    drawRoundedRect(ctx, x + ip, row1Y + 8, Math.max(8, barW * (m.pctA / 100) * numRoll), 8, 4);
+    ctx.fillStyle = palette.accentA;
+    ctx.fill();
+
+    // Side B value + mini visual bar
     ctx.textAlign = 'left';
     ctx.fillStyle = palette.muted;
-    ctx.font = `600 15px ${mono}`;
-    ctx.fillText(duel.sideB.eraShort, x + innerPad + 18, row2Y - 1);
+    ctx.font = `700 14px ${mono}`;
+    ctx.fillText(duel.sideB.initials, x + ip, row2Y);
     ctx.textAlign = 'right';
     ctx.fillStyle = palette.accentB;
-    ctx.font = `700 24px ${mono}`;
-    ctx.fillText(formatOdometerVal(m.b, numRoll), x + tileW - innerPad, row2Y);
+    ctx.font = `700 22px ${mono}`;
+    ctx.fillText(formatOdometerVal(m.b, numRoll), x + tileW - ip, row2Y);
+
+    drawRoundedRect(ctx, x + ip, row2Y + 8, barW, 8, 4);
+    ctx.fillStyle = palette.barTrack;
+    ctx.fill();
+    drawRoundedRect(ctx, x + ip, row2Y + 8, Math.max(8, barW * (m.pctB / 100) * numRoll), 8, 4);
+    ctx.fillStyle = palette.accentB;
+    ctx.fill();
 
     ctx.restore();
   });
 
-  // --- "Did You Know?" Insight Drop (Spring Punch-In + Kinetic Highlight Reveal) ---
-  const insightY = stripY + stripH + (isReel ? 24 : 20);
-  const insightH = isReel ? 236 : 210;
+  // --- "DID YOU KNOW?" Broadcast Takeaway Card ---
+  const insightY = stripY + stripH + (isReel ? 22 : 18);
+  const insightH = isReel ? 228 : 196;
 
   ctx.save();
   ctx.globalAlpha = Math.min(1, pInsight * 1.4);
-  ctx.translate(0, (1 - pInsight) * 44);
+  ctx.translate(0, (1 - pInsight) * 40);
 
-  drawRoundedRect(ctx, padX, insightY, contentW, insightH, 20);
-  ctx.fillStyle = palette.surface;
+  drawRoundedRect(ctx, padX, insightY, contentW, insightH, 22);
+  ctx.fillStyle = palette.surfaceElevated;
   ctx.fill();
   ctx.strokeStyle = isAnimating && pInsightReveal > 0 ? palette.accentA : palette.border;
   ctx.lineWidth = isAnimating && pInsightReveal > 0 ? 3 : 2;
   ctx.stroke();
 
-  drawRoundedRect(ctx, padX + 18, insightY + 22, 8, insightH - 44, 4);
+  drawRoundedRect(ctx, padX + 18, insightY + 20, 8, insightH - 40, 4);
   ctx.fillStyle = palette.accentA;
   ctx.fill();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = palette.accentA;
-  ctx.font = `700 18px ${mono}`;
-  ctx.fillText('DID YOU KNOW?', padX + 42, insightY + 46);
+  ctx.font = `700 17px ${mono}`;
+  ctx.fillText('DID YOU KNOW?', padX + 42, insightY + 44);
 
   const insightMaxW = contentW - 72;
   const fitted = fitParagraph(
@@ -632,7 +726,7 @@ export function renderInstagramCard(canvas, duel, options = {}) {
     duel.insight,
     insightMaxW,
     4,
-    isReel ? [27, 24, 22, 20] : [25, 23, 21, 19],
+    isReel ? [26, 23, 21, 19] : [24, 22, 20, 18],
     600,
     sans
   );
@@ -640,7 +734,6 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   ctx.font = `600 ${fitted.size}px ${sans}`;
   const lineH = Math.round(fitted.size * 1.38);
 
-  // Kinetic progressive highlight during animation; full ink on static PNG
   const totalInsightWords = fitted.lines.join(' ').split(/\s+/).filter(Boolean).length;
   const revealedWords = isAnimating
     ? Math.max(1, Math.ceil(totalInsightWords * easeOutCubic(pInsightReveal)))
@@ -648,12 +741,10 @@ export function renderInstagramCard(canvas, duel, options = {}) {
 
   let seenWords = 0;
   fitted.lines.forEach((ln, idx) => {
-    const wordsInLine = ln.split(' ');
     let xCursor = padX + 42;
-    const yPos = insightY + 86 + idx * lineH;
-    wordsInLine.forEach((w) => {
-      const shown = seenWords < revealedWords;
-      ctx.fillStyle = shown ? palette.ink : palette.muted + '44';
+    const yPos = insightY + 84 + idx * lineH;
+    ln.split(' ').forEach((w) => {
+      ctx.fillStyle = seenWords < revealedWords ? palette.ink : palette.muted + '44';
       ctx.fillText(w, xCursor, yPos);
       xCursor += ctx.measureText(`${w} `).width;
       seenWords++;
@@ -665,25 +756,22 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   if (isReel && isAnimating && burnCaptions && scriptText) {
     const activeChunk = getActiveCaptionChunk(scriptText, progress);
     if (activeChunk) {
-      const capY = insightY + insightH + 92;
+      const capY = insightY + insightH + 86;
       ctx.save();
       ctx.font = `800 32px ${display}`;
       const fullStr = activeChunk.words.join(' ');
       const pillW = Math.min(contentW, ctx.measureText(fullStr).width + 58);
-      const pillH = 66;
-      const pillX = (W - pillW) / 2;
-
-      drawRoundedRect(ctx, pillX, capY - 42, pillW, pillH, 16);
+      drawRoundedRect(ctx, (W - pillW) / 2, capY - 42, pillW, 66, 16);
       ctx.fillStyle = palette.captionBg;
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-      // Center words with pop highlight on active spoken word
-      let totalW = ctx.measureText(fullStr).width;
-      let cxWord = (W - totalW) / 2;
+      let cxWord = (W - ctx.measureText(fullStr).width) / 2;
       ctx.textAlign = 'left';
       activeChunk.words.forEach((word, wIdx) => {
-        const isCurrent = wIdx === activeChunk.activeIdx;
-        ctx.fillStyle = isCurrent ? '#FFD166' : '#FFFFFF';
+        ctx.fillStyle = wIdx === activeChunk.activeIdx ? '#FFD166' : '#FFFFFF';
         ctx.fillText(word, cxWord, capY);
         cxWord += ctx.measureText(`${word} `).width;
       });
@@ -692,26 +780,25 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   }
 
   // --- Footer / Debate CTA (Inside Reels Safe Zone) ---
-  const footerY = isReel ? insightY + insightH + 178 : H - 42;
+  const footerY = isReel ? insightY + insightH + 168 : H - 36;
   ctx.save();
-  ctx.globalAlpha = Math.max(pHeader, 0.9);
+  ctx.globalAlpha = Math.max(pHeader, 0.92);
   ctx.textAlign = 'left';
   ctx.fillStyle = palette.muted;
-  ctx.font = `600 19px ${mono}`;
+  ctx.font = `600 18px ${mono}`;
   ctx.fillText(
-    watermark ? 'archetypearena.app  ·  FREE EDITION' : 'archetypearena.app',
+    watermark ? 'archetypearena.app  ·  FREE' : 'archetypearena.app',
     padX,
     footerY
   );
 
-  // Subtle CTA pulse near the end of the Reel
   const ctaPulse = isAnimating && progress > 0.85 ? 1 + Math.sin((progress - 0.85) * 42) * 0.05 : 1;
   ctx.translate(W - padX, footerY);
   ctx.scale(ctaPulse, ctaPulse);
   ctx.textAlign = 'right';
   ctx.fillStyle = palette.accentA;
   ctx.font = `700 20px ${display}`;
-  ctx.fillText(isReel ? 'DROP YOUR PICK BELOW ↓' : 'Who are you taking? →', 0, 0);
+  ctx.fillText(isReel ? 'WHO YOU GOT? COMMENT ↓' : 'Who you got? →', 0, 0);
   ctx.restore();
 
   return canvas;
@@ -739,8 +826,6 @@ export function playCardAnimation(canvas, duel, options = {}) {
   };
 }
 
-// Records an animated Reel video in MP4 (H.264 + AAC) when supported, else WebM,
-// muxing attached voiceover AudioBuffer AND/OR procedural Reel SFX Beat!
 export async function recordReelVideo(canvas, duel, options = {}) {
   const {
     durationSec = 15,
@@ -768,7 +853,6 @@ export async function recordReelVideo(canvas, duel, options = {}) {
     if (audioBlob) {
       const arrayBuf = await audioBlob.arrayBuffer();
       voiceBuffer = await audioCtx.decodeAudioData(arrayBuf.slice(0));
-      // Match video length cleanly to voiceover duration + 0.8s outro hold
       finalDurationSec = Math.max(8, Math.ceil((voiceBuffer.duration + 0.8) * 10) / 10);
     }
   }
@@ -784,7 +868,6 @@ export async function recordReelVideo(canvas, duel, options = {}) {
         const src = audioCtx.createBufferSource();
         src.buffer = voiceBuffer;
         src.connect(audioDest);
-        // Also monitor softly? No — keep recording quiet or connect only to destination so no echo
         src.start(audioCtx.currentTime + 0.05);
       }
       if (includeSfx) {

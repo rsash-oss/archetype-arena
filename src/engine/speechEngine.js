@@ -1,5 +1,25 @@
-// Speech pronunciation normalizer, neural browser voice ranker,
-// optional client-side Studio AI TTS (OpenAI / ElevenLabs), and Web Audio Reel SFX bed.
+// Speech pronunciation normalizer, FREE in-browser Kokoro-82M Neural AI Voice (zero API key!),
+// neural browser voice ranker, Cloud Studio AI TTS (ElevenLabs Flash v2.5 / OpenAI),
+// and Web Audio Reel SFX bed.
+
+export const KOKORO_VOICES = [
+  { id: 'am_michael', label: 'Michael — US Broadcast Male (Free AI)' },
+  { id: 'am_fenrir', label: 'Fenrir — US Deep Energetic Male (Free AI)' },
+  { id: 'am_adam', label: 'Adam — US Classic Narrator Male (Free AI)' },
+  { id: 'am_eric', label: 'Eric — US Conversational Male (Free AI)' },
+  { id: 'af_heart', label: 'Heart — US Natural Warm Female (Free AI)' },
+  { id: 'af_bella', label: 'Bella — US Expressive Female (Free AI)' },
+  { id: 'bm_george', label: 'George — UK Studio Male (Free AI)' },
+  { id: 'bf_emma', label: 'Emma — UK Natural Female (Free AI)' },
+];
+
+export const ELEVENLABS_VOICES = [
+  { id: 'pNInz6obpgDQGcFmaJgB', label: 'Adam (Deep Creator Male)' },
+  { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian (Crisp Narrator Male)' },
+  { id: 'ErXwobaYiN019PkySvjV', label: 'Antoni (Warm Conversational Male)' },
+  { id: 'TxGEqnHWrfWFTfGW9XjX', label: 'Josh (Young Energetic Male)' },
+  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel (Natural Female)' },
+];
 
 const PRONUNCIATION_MAP = [
   // Tricky NBA player names (matched case-insensitively with optional diacritics)
@@ -24,6 +44,7 @@ const PRONUNCIATION_MAP = [
   [/Paolo Banchero/gi, 'Pow-lo Ban-kero'],
   [/OG Anunoby/gi, 'Oh-Gee Ah-noo-no-bee'],
   [/Victor Wembanyama/gi, 'Victor Wem-bahn-yah-mah'],
+  [/\bWemby\b/gi, 'Wem-bee'],
   [/Jaren Jackson Jr\./gi, 'Jair-en Jackson Junior'],
   [/De'Aaron Fox/gi, 'Dee-Air-on Fox'],
   [/Ja Morant/gi, 'Jah More-ant'],
@@ -31,8 +52,12 @@ const PRONUNCIATION_MAP = [
   [/Karl-Anthony Towns/gi, 'Karl Anthony Towns'],
   [/Rudy Gobert/gi, 'Rudy Go-bear'],
   [/Dirk Nowitzki/gi, 'Dirk No-vit-skee'],
+  [/Amen Thompson/gi, 'Ah-men Thompson'],
+  [/Chet Holmgren/gi, 'Chet Home-gren'],
+  [/Naz Reid/gi, 'Nahz Reed'],
+  [/\bSGA\b/g, 'S-G-A'],
 
-  // Decades & eras (prevent "one thousand nine hundred ninety s")
+  // Decades & eras
   [/\b1990s\b/gi, 'nineteen nineties'],
   [/\b2000s\b/gi, 'two thousands'],
   [/\b2010s\b/gi, 'twenty tens'],
@@ -60,17 +85,14 @@ const PRONUNCIATION_MAP = [
   [/—/g, ', '],
 ];
 
-// Converts displayed Reel script into natural, phonetically accurate spoken text
 export function toSpokenText(rawText) {
   let out = String(rawText || '').trim();
   for (const [pattern, replacement] of PRONUNCIATION_MAP) {
     out = out.replace(pattern, replacement);
   }
-  // Collapse awkward whitespace while preserving sentence pauses
   return out.replace(/\n{2,}/g, '. ').replace(/\s+/g, ' ').trim();
 }
 
-// Score browser SpeechSynthesis voices so modern Neural/Natural/Enhanced US/UK voices come first
 export function rankBrowserVoices(voices) {
   if (!Array.isArray(voices) || !voices.length) return [];
 
@@ -84,7 +106,6 @@ export function rankBrowserVoices(voices) {
     else if (lang.startsWith('en')) score += 20;
     else score -= 100;
 
-    // Strongly prefer modern cloud/neural/enhanced voices
     if (name.includes('natural')) score += 60;
     if (name.includes('neural')) score += 55;
     if (name.includes('online')) score += 40;
@@ -94,7 +115,6 @@ export function rankBrowserVoices(voices) {
     if (name.includes('aria') || name.includes('andrew') || name.includes('guy') || name.includes('ava') || name.includes('brian')) score += 30;
     if (name.includes('samantha') || name.includes('siri') || name.includes('daniel') || name.includes('karen')) score += 22;
 
-    // Penalize famously robotic legacy voices
     if (name.includes('espeak') || name.includes('festival') || name.includes('mbrola') || name.includes('compact')) score -= 60;
     if (name.includes('albert') || name.includes('bad news') || name.includes('bells') || name.includes('boing') || name.includes('bubbles') || name.includes('zarvox') || name.includes('whisper') || name.includes('trinoids')) score -= 120;
 
@@ -106,10 +126,87 @@ export function rankBrowserVoices(voices) {
     .sort((a, b) => scoreVoice(b) - scoreVoice(a));
 }
 
-// Optional BYOK Studio Human AI Voice (OpenAI TTS or ElevenLabs) -> returns MP3 Blob
+// Encode Float32Array PCM samples to a standard 16-bit WAV Blob (fallback if audio.toBlob missing)
+function encodeFloat32ToWav(samples, sampleRate = 24000) {
+  const numSamples = samples.length;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+  let offset = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+// Singleton cached Kokoro-82M ONNX Neural TTS engine (runs 100% locally in browser, FREE!)
+let kokoroInstancePromise = null;
+
+export async function generateFreeNeuralVoice({
+  voice = 'am_michael',
+  text,
+  speed = 1.05,
+  onStatus,
+} = {}) {
+  const spoken = toSpokenText(text);
+  if (!spoken) throw new Error('Script is empty.');
+
+  if (!kokoroInstancePromise) {
+    kokoroInstancePromise = (async () => {
+      if (onStatus) onStatus('Loading Kokoro-82M neural engine…');
+      const mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+      const { KokoroTTS } = mod;
+      return await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        dtype: 'q8',
+        device: 'wasm',
+        progress_callback: (info) => {
+          if (!onStatus || !info) return;
+          if (typeof info.progress === 'number') {
+            const pct = Math.min(99, Math.round(info.progress));
+            onStatus(`Downloading Free AI Voice model (${pct}% · cached after 1st run)…`);
+          }
+        },
+      });
+    })().catch((err) => {
+      kokoroInstancePromise = null;
+      throw err;
+    });
+  }
+
+  const tts = await kokoroInstancePromise;
+  if (onStatus) onStatus('Synthesizing human neural voice…');
+  const rawAudio = await tts.generate(spoken, { voice, speed });
+
+  if (rawAudio && typeof rawAudio.toBlob === 'function') {
+    return rawAudio.toBlob();
+  }
+  if (rawAudio && rawAudio.audio) {
+    return encodeFloat32ToWav(rawAudio.audio, rawAudio.sampling_rate || 24000);
+  }
+  throw new Error('Unexpected audio output from Kokoro engine.');
+}
+
+// Optional BYOK Cloud Studio Human AI Voice (ElevenLabs Flash v2.5 / OpenAI TTS) -> MP3 Blob
 export async function generateStudioAudio({ provider, apiKey, voice, text }) {
   const cleanKey = String(apiKey || '').trim();
-  if (!cleanKey) throw new Error('Paste your OpenAI or ElevenLabs API key first.');
+  if (!cleanKey) throw new Error('Paste your API key first.');
   const spoken = toSpokenText(text);
   if (!spoken) throw new Error('Script is empty.');
 
@@ -136,8 +233,8 @@ export async function generateStudioAudio({ provider, apiKey, voice, text }) {
   }
 
   if (provider === 'elevenlabs') {
-    // Default voice ID: Adam / Antoni style energetic narrator if left blank
     const voiceId = (voice || 'pNInz6obpgDQGcFmaJgB').trim();
+    // Flash v2.5 gives 2x credits (20,000 free chars/month on ElevenLabs Free tier!)
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
       method: 'POST',
       headers: {
@@ -147,7 +244,7 @@ export async function generateStudioAudio({ provider, apiKey, voice, text }) {
       },
       body: JSON.stringify({
         text: spoken,
-        model_id: 'eleven_turbo_v2_5',
+        model_id: 'eleven_flash_v2_5',
         voice_settings: { stability: 0.45, similarity_boost: 0.78, style: 0.35, use_speaker_boost: true },
       }),
     });
@@ -165,13 +262,11 @@ export async function generateStudioAudio({ provider, apiKey, voice, text }) {
 export function scheduleReelAudioBed(audioCtx, destination, durationSec, hasVoiceover = false) {
   const now = audioCtx.currentTime + 0.04;
   const master = audioCtx.createGain();
-  // Duck cleanly underneath human voiceover so narration stays crystal clear
-  master.gain.setValueAtTime(hasVoiceover ? 0.14 : 0.34, now);
-  master.gain.setValueAtTime(hasVoiceover ? 0.14 : 0.34, now + Math.max(0.5, durationSec - 0.8));
+  master.gain.setValueAtTime(hasVoiceover ? 0.12 : 0.34, now);
+  master.gain.setValueAtTime(hasVoiceover ? 0.12 : 0.34, now + Math.max(0.5, durationSec - 0.8));
   master.gain.linearRampToValueAtTime(0.001, now + durationSec);
   master.connect(destination);
 
-  // Subtle modern 112 BPM lo-fi trap/sports pulse
   const beatInterval = 60 / 112;
   const totalBeats = Math.floor(durationSec / beatInterval);
 
@@ -180,8 +275,7 @@ export function scheduleReelAudioBed(audioCtx, destination, durationSec, hasVoic
     const isDownbeat = i % 4 === 0;
     const isSnare = i % 4 === 2;
 
-    if (isDownbeat || i % 4 === 3 && i % 8 === 7) {
-      // Warm sub-kick pulse
+    if (isDownbeat || (i % 4 === 3 && i % 8 === 7)) {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'sine';
@@ -196,7 +290,6 @@ export function scheduleReelAudioBed(audioCtx, destination, durationSec, hasVoic
     }
 
     if (isSnare) {
-      // Crisp percussive snap
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'triangle';
@@ -210,7 +303,6 @@ export function scheduleReelAudioBed(audioCtx, destination, durationSec, hasVoic
       osc.stop(t + 0.1);
     }
 
-    // Soft off-beat hi-hat tick
     const hatOsc = audioCtx.createOscillator();
     const hatGain = audioCtx.createGain();
     hatOsc.type = 'square';
@@ -223,7 +315,6 @@ export function scheduleReelAudioBed(audioCtx, destination, durationSec, hasVoic
     hatOsc.stop(t + 0.032);
   }
 
-  // Beat-synced hit SFX: VS slam (at 14%) and Did You Know drop (at 72%)
   const scheduleImpact = (atRatio, freqStart, freqEnd) => {
     const t = now + durationSec * atRatio;
     const osc = audioCtx.createOscillator();
@@ -239,6 +330,6 @@ export function scheduleReelAudioBed(audioCtx, destination, durationSec, hasVoic
     osc.stop(t + 0.32);
   };
 
-  scheduleImpact(0.14, 180, 48); // VS clash slam
-  scheduleImpact(0.70, 520, 780); // Did You Know chime rise
+  scheduleImpact(0.14, 180, 48);
+  scheduleImpact(0.70, 520, 780);
 }

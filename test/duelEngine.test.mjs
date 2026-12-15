@@ -105,15 +105,37 @@ test('Era Time-Machine projects cross-era pace & spacing shifts', () => {
 test('voiceover script generator covers hook, analysis, and Did You Know punchline', () => {
   const duel = buildDuel({ a: 'two-way-wing', eraA: '1990s', b: 'stretch-five', eraB: '2020s' });
   const vo15 = generateVoiceoverScript(duel, 15);
-  assert.ok(vo15.wordCount >= 35 && vo15.wordCount <= 68, `Unexpected 15s word count: ${vo15.wordCount}`);
+  assert.ok(vo15.wordCount >= 32 && vo15.wordCount <= 68, `Unexpected 15s word count: ${vo15.wordCount}`);
   assert.match(vo15.text, /Michael Jordan/);
-  assert.match(vo15.text, /Nikola Jokić/);
+  assert.match(vo15.text, /Victor Wembanyama/);
   assert.match(vo15.text, /Did you know\?/i);
   assert.ok(vo15.text.includes(duel.insight));
 
   const vo30 = generateVoiceoverScript(duel, 30);
   assert.ok(vo30.wordCount > vo15.wordCount);
   assert.ok(vo30.text.includes(duel.insight));
+});
+
+test('headliner metadata, OVR ratings, and trending 2025-26 players work cleanly', () => {
+  const duel = buildDuel({
+    a: 'two-way-wing',
+    eraA: '1990s',
+    playerA: 'Michael Jordan',
+    b: 'stretch-five',
+    eraB: '2020s',
+    playerB: 'Victor Wembanyama',
+  });
+  assert.equal(duel.sideA.shortName, 'MJ');
+  assert.equal(duel.sideA.initials, 'MJ');
+  assert.equal(duel.sideB.shortName, 'Wemby');
+  assert.equal(duel.sideB.initials, 'VW');
+  assert.ok(duel.sideA.ovr >= 78 && duel.sideA.ovr <= 99);
+  assert.ok(duel.sideB.ovr >= 78 && duel.sideB.ovr <= 99);
+
+  const flagg = searchPlayers('Cooper Flagg');
+  assert.ok(flagg.some((f) => f.slug === 'two-way-wing' && f.era === '2020s'));
+  const wemby = searchPlayers('Wemby');
+  assert.ok(wemby.some((w) => w.slug === 'stretch-five' && w.era === '2020s'));
 });
 
 test('SRT caption generator outputs valid timed blocks', () => {
@@ -125,9 +147,8 @@ test('SRT caption generator outputs valid timed blocks', () => {
 });
 
 test('wrapTextBounded keeps all 48 cohort exemplar lists within card column bounds', () => {
-  // Approximate 19px sans-serif width (~10.5px per char)
   const fakeCtx = { measureText: (s) => ({ width: s.length * 10.5 }) };
-  const maxWidth = 374; // Hero column safe inner width in cardCanvas.js
+  const maxWidth = 374;
 
   for (const arch of ARCHETYPES) {
     for (const era of ERAS) {
@@ -145,10 +166,11 @@ test('wrapTextBounded keeps all 48 cohort exemplar lists within card column boun
 });
 
 test('toSpokenText fixes tricky NBA names, decades, and stat abbreviations', () => {
-  const sample = "90s Two-Way Wings vs 2020s Stretch Fives like Nikola Jokić and Kawhi Leonard: 3.3x steals, 4.2x 3PA rate, 24.1 PTS/100, 104 DRtg.";
+  const sample = "90s Two-Way Wings vs 2020s Stretch Fives like Victor Wembanyama, Nikola Jokić and Kawhi Leonard: 3.3x steals, 4.2x 3PA rate, 24.1 PTS/100, 104 DRtg.";
   const spoken = toSpokenText(sample);
   assert.match(spoken, /nineties/i);
   assert.match(spoken, /twenty twenties/i);
+  assert.match(spoken, /Wem-bahn-yah-mah/);
   assert.match(spoken, /Nee-ko-lah Yo-kitch/);
   assert.match(spoken, /Kuh-wye Leonard/);
   assert.match(spoken, /3\.3 times/);

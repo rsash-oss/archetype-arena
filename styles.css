@@ -1042,6 +1042,64 @@ body {
   flex-wrap: wrap;
 }
 
+.star-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.star-chip {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.star-chip:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.star-chip.is-active-a {
+  background: var(--accent-a-soft);
+  color: var(--accent-a);
+  border-color: var(--accent-a);
+}
+
+.star-chip.is-active-b {
+  background: var(--accent-b-soft);
+  color: var(--accent-b);
+  border-color: var(--accent-b);
+}
+
+.btn-kokoro {
+  border: 0;
+  background: var(--accent-b);
+  color: #ffffff;
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
+}
+
+.btn-kokoro:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.btn-kokoro:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .voice-picker-row {
   display: flex;
   align-items: center;
