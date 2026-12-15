@@ -8,7 +8,7 @@ import {
   generateSrtFromScript,
 } from './engine/duelEngine.js';
 import {
-  KOKORO_VOICES,
+  getLocalVoicesForLang,
   ELEVENLABS_VOICES,
   toSpokenText,
   rankBrowserVoices,
@@ -64,6 +64,7 @@ const $ = (id) => document.getElementById(id);
 const els = {
   brandSub: $('brand-sub'),
   sportSwitch: $('sport-switch'),
+  hindiModeCheck: $('hindi-mode-check'),
   plainEnglishCheck: $('plain-english-check'),
   presetStrip: $('preset-strip'),
   playerSearch: $('player-search'),
@@ -86,6 +87,7 @@ const els = {
   radarContainer: $('radar-container'),
   axisInspector: $('axis-inspector'),
   duelScoreLabel: $('duel-score-label'),
+  insightKicker: $('insight-kicker'),
   insightText: $('insight-text'),
   metricTableBody: $('metric-table-body'),
   colHeadA: $('col-head-a'),
@@ -111,6 +113,8 @@ const els = {
   scriptDurToggle: $('script-dur-toggle'),
   scriptMeta: $('script-meta'),
   scriptTextarea: $('script-textarea'),
+  localAiKicker: $('local-ai-kicker'),
+  browserVoiceSummary: $('browser-voice-summary'),
   kokoroVoiceSelect: $('kokoro-voice-select'),
   btnKokoroGen: $('btn-kokoro-gen'),
   kokoroStatus: $('kokoro-status'),
@@ -165,11 +169,28 @@ function populateSportSelects() {
   els.selectB.innerHTML = optionsHtml;
 }
 
-function populateVoiceSelects() {
-  els.kokoroVoiceSelect.innerHTML = KOKORO_VOICES.map(
-    (v) => `<option value="${v.id}">${v.label}</option>`
-  ).join('');
+function populateLocalVoicesForLang() {
+  const localVoices = getLocalVoicesForLang(state.lang);
+  els.kokoroVoiceSelect.innerHTML = localVoices
+    .map((v) => `<option value="${v.id}">${v.label}</option>`)
+    .join('');
+  if (els.localAiKicker) {
+    els.localAiKicker.textContent = state.lang === 'hi'
+      ? 'Free Local Hindi AI Voice (Supertonic 3 · 44kHz)'
+      : 'Free Local English AI Voice (Kokoro-82M · No API Key)';
+  }
+  if (els.browserVoiceSummary) {
+    els.browserVoiceSummary.textContent = state.lang === 'hi'
+      ? '🔊 Microsoft / Google Hindi Voices (Instant Listen)'
+      : '🔊 Microsoft / Google English Voices (Instant Listen)';
+  }
+  els.kokoroStatus.textContent = state.lang === 'hi'
+    ? 'Runs 100% locally in your browser via Supertonic 3 44kHz Hindi neural model (with Meta MMS fallback) and auto-syncs into your MP4.'
+    : 'Runs 100% locally in your browser via Kokoro-82M (~86MB cached after 1st run) and auto-syncs into your MP4.';
+}
 
+function populateVoiceSelects() {
+  populateLocalVoicesForLang();
   els.ttsVoiceElevenSelect.innerHTML = ELEVENLABS_VOICES.map(
     (v) => `<option value="${v.id}">${v.label}</option>`
   ).join('');
@@ -180,6 +201,8 @@ function switchSport(nextSport) {
   if (cfg.id === state.sport) return;
 
   state.sport = cfg.id;
+  // Default Hindi ON for Cricket, English for NBA (user can toggle anytime)
+  state.lang = cfg.id === 'cricket' ? 'hi' : 'en';
   state.a = cfg.defaultMatchup.a;
   state.eraA = cfg.defaultMatchup.eraA;
   state.playerA = cfg.defaultMatchup.playerA || '';
@@ -194,8 +217,10 @@ function switchSport(nextSport) {
   els.playerSearch.value = '';
   els.playerSearchResults.hidden = true;
   populateSportSelects();
+  populateLocalVoicesForLang();
+  loadBrowserVoices();
   render();
-  showToast(`Switched to ${cfg.label} Archetype Arena`);
+  showToast(`Switched to ${cfg.label} (${state.lang === 'hi' ? 'हिन्दी' : 'English'})`);
 }
 
 function loadBrowserVoices() {
@@ -204,19 +229,15 @@ function loadBrowserVoices() {
     return;
   }
   const voices = window.speechSynthesis.getVoices();
-  rankedVoices = rankBrowserVoices(voices);
+  rankedVoices = rankBrowserVoices(voices, state.lang);
   if (!rankedVoices.length) {
-    els.voiceSelect.innerHTML = '<option value="">Default System Voice</option>';
+    els.voiceSelect.innerHTML = `<option value="">Default ${state.lang === 'hi' ? 'Hindi' : 'System'} Voice</option>`;
     return;
   }
-  const prev = els.voiceSelect.value;
   els.voiceSelect.innerHTML = rankedVoices
     .slice(0, 18)
     .map((v, idx) => `<option value="${idx}">${v.name} (${v.lang})</option>`)
     .join('');
-  if (prev && rankedVoices[Number(prev)]) {
-    els.voiceSelect.value = prev;
-  }
 }
 
 function attachVoiceoverAudio(blob, label) {
@@ -327,7 +348,7 @@ function syncUrl(duel) {
 function renderTimeMachine(duel) {
   const sourceSide = state.tmDir === 'a-to-b' ? duel.sideA : duel.sideB;
   const targetEra = state.tmDir === 'a-to-b' ? duel.sideB.era : duel.sideA.era;
-  const tm = computeEraTranslation(sourceSide, targetEra);
+  const tm = computeEraTranslation(sourceSide, targetEra, state.lang);
   const cfg = duel.sportConfig;
   const allMetas = [...cfg.metrics, ...cfg.extraMetrics];
 
@@ -367,6 +388,7 @@ function render(options = {}) {
 
   const duel = buildDuel({
     sport: state.sport,
+    lang: state.lang,
     a: state.a,
     eraA: state.eraA,
     playerA: state.playerA,
@@ -389,6 +411,9 @@ function render(options = {}) {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
     });
+  }
+  if (els.hindiModeCheck) {
+    els.hindiModeCheck.checked = state.lang === 'hi';
   }
 
   els.plainEnglishCheck.checked = state.plainEnglish;
@@ -448,6 +473,9 @@ function render(options = {}) {
     </span>
   `;
 
+  if (els.insightKicker) {
+    els.insightKicker.textContent = state.lang === 'hi' ? 'क्या आप जानते हैं? (Did You Know?)' : 'Did You Know?';
+  }
   els.insightText.textContent = duel.insight;
   els.colHeadA.textContent = `${duel.sideA.shortName} (${duel.sideA.eraShort})`;
   els.colHeadB.textContent = `${duel.sideB.shortName} (${duel.sideB.eraShort})`;
@@ -482,7 +510,7 @@ function render(options = {}) {
   els.igCanvas.classList.toggle('is-reel', isReel);
 
   if (!keepCustomScript || !state.scriptCustomEdited) {
-    const vo = generateVoiceoverScript(duel, state.scriptDur);
+    const vo = generateVoiceoverScript(duel, state.scriptDur, state.lang);
     els.scriptTextarea.value = vo.text;
     state.scriptCustomEdited = false;
   }
@@ -530,7 +558,7 @@ function renderPlayerSearchDropdown(query) {
 
 function toggleVoicePreview() {
   if (!('speechSynthesis' in window)) {
-    showToast('Browser speech unavailable — use Free Kokoro AI Voice above!');
+    showToast('Browser speech unavailable — use Free Local AI Voice above!');
     return;
   }
   if (state.isSpeaking) {
@@ -541,14 +569,16 @@ function toggleVoicePreview() {
   }
   const rawText = els.scriptTextarea.value.trim();
   if (!rawText) return;
-  const spoken = toSpokenText(rawText);
+  const spoken = toSpokenText(rawText, state.lang);
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(spoken);
+  utter.lang = state.lang === 'hi' ? 'hi-IN' : 'en-US';
   const voiceIdx = Number(els.voiceSelect.value);
   if (!Number.isNaN(voiceIdx) && rankedVoices[voiceIdx]) {
     utter.voice = rankedVoices[voiceIdx];
+    if (rankedVoices[voiceIdx].lang) utter.lang = rankedVoices[voiceIdx].lang;
   }
-  utter.rate = 1.03;
+  utter.rate = state.lang === 'hi' ? 1.0 : 1.03;
   utter.onend = utter.onerror = () => {
     state.isSpeaking = false;
     els.btnVoicePreview.textContent = '🔊 Listen';
@@ -598,6 +628,22 @@ function bindEvents() {
       const btn = e.target.closest('[data-sport]');
       if (!btn) return;
       switchSport(btn.dataset.sport);
+    });
+  }
+
+  if (els.hindiModeCheck) {
+    els.hindiModeCheck.addEventListener('change', (e) => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        state.isSpeaking = false;
+        els.btnVoicePreview.textContent = '🔊 Listen';
+      }
+      state.lang = e.target.checked ? 'hi' : 'en';
+      state.scriptCustomEdited = false;
+      populateLocalVoicesForLang();
+      loadBrowserVoices();
+      render();
+      showToast(state.lang === 'hi' ? 'हिन्दी मोड चालू (Hindi text + Supertonic 3 & MS/Google Hindi voices)' : 'Switched to English mode');
     });
   }
 
@@ -834,33 +880,36 @@ function bindEvents() {
     }
   });
 
-  // FREE In-Browser Kokoro-82M Neural AI Voice (ZERO API KEY!)
+  // FREE In-Browser Neural AI Voice (Supertonic 3 44kHz for Hindi · Kokoro-82M for English — ZERO API KEY!)
   els.btnKokoroGen.addEventListener('click', async () => {
     const voice = els.kokoroVoiceSelect.value;
     const text = els.scriptTextarea.value.trim();
     if (!text) return;
 
+    const engineLabel = state.lang === 'hi' ? 'Supertonic 3 Hindi AI' : 'Kokoro AI';
     els.btnKokoroGen.disabled = true;
     els.btnKokoroGen.textContent = 'Working…';
-    els.kokoroStatus.textContent = 'Initializing Free Kokoro-82M neural voice…';
+    els.kokoroStatus.textContent = `Initializing Free ${engineLabel}…`;
 
     try {
       const wavBlob = await generateFreeNeuralVoice({
         voice,
         text,
-        speed: 1.06,
+        lang: state.lang,
+        speed: state.lang === 'hi' ? 1.04 : 1.06,
         onStatus: (msg) => {
           els.kokoroStatus.textContent = msg;
         },
       });
-      const voiceShort = (KOKORO_VOICES.find((v) => v.id === voice)?.label || voice).split('—')[0].trim();
-      attachVoiceoverAudio(wavBlob, `Kokoro AI (${voiceShort})`);
-      els.kokoroStatus.textContent = `✓ Free Kokoro AI (${voiceShort}) ready & synced for MP4 export!`;
+      const localList = getLocalVoicesForLang(state.lang);
+      const voiceShort = (localList.find((v) => v.id === voice)?.label || voice).split('—')[0].trim();
+      attachVoiceoverAudio(wavBlob, `${engineLabel} (${voiceShort})`);
+      els.kokoroStatus.textContent = `✓ Free ${engineLabel} (${voiceShort}) ready & synced for MP4 export!`;
       els.attachedAudioPlayer.play().catch(() => {});
-      showToast('Free Human AI voice ready — click Export MP4 Reel!');
+      showToast(`Free ${engineLabel} voice ready — click Export MP4 Reel!`);
     } catch (err) {
-      els.kokoroStatus.textContent = `Kokoro load error: ${err.message || 'try again or use Cloud AI / Upload MP3'}`;
-      showToast('Free Kokoro AI failed to load in this browser context');
+      els.kokoroStatus.textContent = `${engineLabel} load error: ${err.message || 'try again or use Microsoft/Google Voice / Cloud AI'}`;
+      showToast(`${engineLabel} failed to load in this browser context`);
     } finally {
       els.btnKokoroGen.disabled = false;
       els.btnKokoroGen.textContent = '⚡ Generate';
@@ -895,7 +944,7 @@ function bindEvents() {
     showToast('Removed voiceover track');
   });
 
-  // Cloud Studio AI Voice (ElevenLabs Flash v2.5 / OpenAI)
+  // Cloud Studio AI Voice (ElevenLabs Flash v2.5 / OpenAI — EN & Hindi)
   const savedProvider = localStorage.getItem('aa_tts_provider');
   const savedKey = localStorage.getItem('aa_tts_key');
   if (savedProvider) els.ttsProvider.value = savedProvider;
@@ -926,7 +975,7 @@ function bindEvents() {
     els.btnGenerateAiVoice.disabled = true;
     els.btnGenerateAiVoice.textContent = 'Generating Cloud MP3…';
     try {
-      const mp3Blob = await generateStudioAudio({ provider, apiKey, voice, text });
+      const mp3Blob = await generateStudioAudio({ provider, apiKey, voice, text, lang: state.lang });
       attachVoiceoverAudio(mp3Blob, `Cloud AI (${provider})`);
       els.attachedAudioPlayer.play().catch(() => {});
       showToast('Cloud Human AI MP3 ready & attached — click Export MP4 Reel!');

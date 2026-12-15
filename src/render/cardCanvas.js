@@ -215,9 +215,10 @@ export function renderInstagramCard(canvas, duel, options = {}) {
         captionBg: 'rgba(18, 21, 26, 0.94)',
       };
 
-  const sans = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const display = '"Space Grotesk", "Inter", -apple-system, sans-serif';
-  const mono = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  const sans = '"Inter", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const display = '"Space Grotesk", "Noto Sans Devanagari", "Inter", -apple-system, sans-serif';
+  const mono = '"JetBrains Mono", "Noto Sans Devanagari", ui-monospace, SFMono-Regular, monospace';
+  const isHindi = duel.lang === 'hi';
 
   const padX = isReel ? 68 : 60;
   const contentW = W - padX * 2;
@@ -703,8 +704,8 @@ export function renderInstagramCard(canvas, duel, options = {}) {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = palette.accentA;
-  ctx.font = `700 17px ${mono}`;
-  ctx.fillText('DID YOU KNOW?', padX + 42, insightY + 44);
+  ctx.font = `700 ${isHindi ? 19 : 17}px ${isHindi ? sans : mono}`;
+  ctx.fillText(isHindi ? 'क्या आप जानते हैं?' : 'DID YOU KNOW?', padX + 42, insightY + 44);
 
   const insightMaxW = contentW - 72;
   const fitted = fitParagraph(
@@ -718,7 +719,7 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   );
 
   ctx.font = `600 ${fitted.size}px ${sans}`;
-  const lineH = Math.round(fitted.size * 1.38);
+  const lineH = Math.round(fitted.size * (isHindi ? 1.44 : 1.38));
 
   const totalInsightWords = fitted.lines.join(' ').split(/\s+/).filter(Boolean).length;
   const revealedWords = isAnimating
@@ -744,7 +745,7 @@ export function renderInstagramCard(canvas, duel, options = {}) {
     if (activeChunk) {
       const capY = insightY + insightH + 86;
       ctx.save();
-      ctx.font = `800 32px ${display}`;
+      ctx.font = `700 ${isHindi ? 29 : 32}px ${isHindi ? sans : display}`;
       const fullStr = activeChunk.words.join(' ');
       const pillW = Math.min(contentW, ctx.measureText(fullStr).width + 58);
       drawRoundedRect(ctx, (W - pillW) / 2, capY - 42, pillW, 66, 16);
@@ -783,8 +784,11 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   ctx.scale(ctaPulse, ctaPulse);
   ctx.textAlign = 'right';
   ctx.fillStyle = palette.accentA;
-  ctx.font = `700 20px ${display}`;
-  ctx.fillText(isReel ? 'WHO YOU GOT? COMMENT ↓' : 'Who you got? →', 0, 0);
+  ctx.font = `700 20px ${isHindi ? sans : display}`;
+  const ctaText = isHindi
+    ? (isReel ? 'आप किसे चुनोगे? कमेंट करें ↓' : 'आप किसे चुनोगे? →')
+    : (isReel ? 'WHO YOU GOT? COMMENT ↓' : 'Who you got? →');
+  ctx.fillText(ctaText, 0, 0);
   ctx.restore();
 
   return canvas;

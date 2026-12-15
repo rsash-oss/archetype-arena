@@ -1,24 +1,41 @@
-// Speech pronunciation normalizer, FREE in-browser Kokoro-82M Neural AI Voice (zero API key!),
-// neural browser voice ranker, Cloud Studio AI TTS (ElevenLabs Flash v2.5 / OpenAI),
-// and Web Audio Reel SFX bed.
+// Speech pronunciation normalizer, FREE in-browser Neural AI Voices:
+//   - English: Kokoro-82M ONNX (kokoro-js)
+//   - Hindi:   Supertonic 3 44.1kHz Multilingual ONNX (Transformers.js) + Meta MMS-TTS Hindi fallback
+// plus Microsoft/Google browser voice ranker (English & Hindi), Cloud Studio AI TTS, and Web Audio SFX.
 
 export const KOKORO_VOICES = [
-  { id: 'am_michael', label: 'Michael — US Broadcast Male (Free AI)' },
-  { id: 'am_fenrir', label: 'Fenrir — US Deep Energetic Male (Free AI)' },
-  { id: 'am_adam', label: 'Adam — US Classic Narrator Male (Free AI)' },
-  { id: 'am_eric', label: 'Eric — US Conversational Male (Free AI)' },
-  { id: 'af_heart', label: 'Heart — US Natural Warm Female (Free AI)' },
-  { id: 'af_bella', label: 'Bella — US Expressive Female (Free AI)' },
-  { id: 'bm_george', label: 'George — UK Studio Male (Free AI)' },
-  { id: 'bf_emma', label: 'Emma — UK Natural Female (Free AI)' },
+  { id: 'am_michael', label: 'Michael — US Broadcast Male (Kokoro AI)' },
+  { id: 'am_fenrir', label: 'Fenrir — US Deep Energetic Male (Kokoro AI)' },
+  { id: 'am_adam', label: 'Adam — US Classic Narrator Male (Kokoro AI)' },
+  { id: 'am_eric', label: 'Eric — US Conversational Male (Kokoro AI)' },
+  { id: 'af_heart', label: 'Heart — US Natural Warm Female (Kokoro AI)' },
+  { id: 'af_bella', label: 'Bella — US Expressive Female (Kokoro AI)' },
+  { id: 'bm_george', label: 'George — UK Studio Male (Kokoro AI)' },
+  { id: 'bf_emma', label: 'Emma — UK Natural Female (Kokoro AI)' },
 ];
 
+// Best local in-browser Hindi neural voices:
+// Supertonic 3 (Supertone, 44.1 kHz studio ONNX, native Hindi <hi> support, 100% local in browser)
+// + Xenova/mms-tts-hin (Meta MMS-TTS Hindi VITS fallback)
+export const HINDI_NEURAL_VOICES = [
+  { id: 'M1', engine: 'supertonic3', label: 'वीर (M1) — Deep Hindi Anchor (Supertonic 3 · 44kHz)' },
+  { id: 'M2', engine: 'supertonic3', label: 'आरव (M2) — Energetic Reels Male (Supertonic 3 · 44kHz)' },
+  { id: 'M3', engine: 'supertonic3', label: 'कबीर (M3) — Crisp Cricket Analyst (Supertonic 3 · 44kHz)' },
+  { id: 'F1', engine: 'supertonic3', label: 'अनन्या (F1) — Broadcast Female (Supertonic 3 · 44kHz)' },
+  { id: 'F2', engine: 'supertonic3', label: 'मीरा (F2) — Warm Storyteller (Supertonic 3 · 44kHz)' },
+  { id: 'mms-hin', engine: 'mms', label: 'MMS हिन्दी — Lightweight Native Hindi (Meta MMS)' },
+];
+
+export function getLocalVoicesForLang(lang = 'en') {
+  return lang === 'hi' ? HINDI_NEURAL_VOICES : KOKORO_VOICES;
+}
+
 export const ELEVENLABS_VOICES = [
-  { id: 'pNInz6obpgDQGcFmaJgB', label: 'Adam (Deep Creator Male)' },
-  { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian (Crisp Narrator Male)' },
-  { id: 'ErXwobaYiN019PkySvjV', label: 'Antoni (Warm Conversational Male)' },
-  { id: 'TxGEqnHWrfWFTfGW9XjX', label: 'Josh (Young Energetic Male)' },
-  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel (Natural Female)' },
+  { id: 'pNInz6obpgDQGcFmaJgB', label: 'Adam (Deep Male · EN & हिन्दी)' },
+  { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian (Crisp Narrator · EN & हिन्दी)' },
+  { id: 'ErXwobaYiN019PkySvjV', label: 'Antoni (Warm Conversational · EN & हिन्दी)' },
+  { id: 'TxGEqnHWrfWFTfGW9XjX', label: 'Josh (Young Energetic · EN & हिन्दी)' },
+  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel (Natural Female · EN & हिन्दी)' },
 ];
 
 const PRONUNCIATION_MAP = [
@@ -115,25 +132,89 @@ const PRONUNCIATION_MAP = [
   [/—/g, ', '],
 ];
 
-export function toSpokenText(rawText) {
+const HINDI_PRONUNCIATION_MAP = [
+  [/360°/g, '360 डिग्री'],
+  [/(\d+(?:\.\d+)?)%/g, '$1 प्रतिशत'],
+  [/\+(\d+(?:\.\d+)?)/g, 'प्लस $1'],
+  [/(\d+(?:\.\d+)?)x\b/gi, '$1 गुना'],
+  [/\bT20\b/gi, 'टी20'],
+  [/\bIPL\b/g, 'आईपीएल'],
+  [/\bODI\b/g, 'वनडे'],
+  [/\bSR\b/g, 'स्ट्राइक रेट'],
+  [/\bECON\b/g, 'इकोनॉमी रेट'],
+  [/\bBDRY%/gi, 'बाउंड्री रेट'],
+  [/\bDOT%/gi, 'डॉट बॉल प्रतिशत'],
+  [/\bWKT\/100\b/gi, 'विकेट प्रति 100 बॉल'],
+  [/\bPTS\/100\b/gi, 'पॉइंट्स प्रति 100 पोज़ेशन'],
+  [/\b3PA%/gi, 'थ्री-पॉइंट रेट'],
+  [/\bDRtg\b/g, 'डिफेंसिव रेटिंग'],
+  [/\bORtg\b/g, 'ऑफेंसिव रेटिंग'],
+  [/\bvs\.\s|\bvs\s/gi, 'बनाम '],
+  [/—/g, ', '],
+];
+
+export function toSpokenText(rawText, lang = null) {
   let out = String(rawText || '').trim();
-  for (const [pattern, replacement] of PRONUNCIATION_MAP) {
+  const isHindi = lang === 'hi' || (!lang && /[\u0900-\u097F]/.test(out));
+  const rules = isHindi ? HINDI_PRONUNCIATION_MAP : PRONUNCIATION_MAP;
+  for (const [pattern, replacement] of rules) {
     out = out.replace(pattern, replacement);
   }
-  return out.replace(/\n{2,}/g, '. ').replace(/\s+/g, ' ').trim();
+  return out.replace(/\n{2,}/g, isHindi ? '। ' : '. ').replace(/\s+/g, ' ').trim();
 }
 
-export function rankBrowserVoices(voices) {
+export function rankBrowserVoices(voices, lang = 'en') {
   if (!Array.isArray(voices) || !voices.length) return [];
+
+  if (lang === 'hi') {
+    const scoreHindiVoice = (v) => {
+      const name = `${v.name || ''}`.toLowerCase();
+      const vLang = `${v.lang || ''}`.toLowerCase();
+      let score = 0;
+
+      if (vLang === 'hi-in' || vLang.startsWith('hi-')) score += 120;
+      else if (vLang === 'hi') score += 110;
+      else if (vLang === 'en-in') score += 35;
+      else return -999;
+
+      // Top free browser Hindi Neural voices:
+      // Edge/Windows: Microsoft Madhur Online (Natural) & Microsoft Swara Online (Natural)
+      // Chrome/Android: Google हिन्दी / Google Hindi
+      if (name.includes('madhur')) score += 90;
+      if (name.includes('swara')) score += 88;
+      if (name.includes('natural')) score += 60;
+      if (name.includes('neural')) score += 55;
+      if (name.includes('online')) score += 40;
+      if (name.includes('google') && (name.includes('हिन्दी') || name.includes('hindi'))) score += 82;
+      if (name.includes('lekha') || name.includes('neel') || name.includes('kanya')) score += 50; // Apple macOS/iOS hi-IN
+      if (name.includes('hemant') || name.includes('kalpana')) score += 30; // Windows offline hi-IN
+      if (name.includes('neerja') || name.includes('prabhat')) score += 25; // Edge en-IN fallback
+      if (name.includes('enhanced') || name.includes('premium')) score += 35;
+
+      if (name.includes('espeak') || name.includes('festival') || name.includes('mbrola') || name.includes('compact')) score -= 80;
+      return score;
+    };
+
+    const hiPool = [...voices]
+      .filter((v) => {
+        const l = `${v.lang || ''}`.toLowerCase();
+        const n = `${v.name || ''}`.toLowerCase();
+        return l.startsWith('hi') || l === 'en-in' || n.includes('hindi') || n.includes('हिन्दी');
+      })
+      .sort((a, b) => scoreHindiVoice(b) - scoreHindiVoice(a));
+
+    if (hiPool.length) return hiPool;
+    // If OS has zero Hindi/Indian voices installed, fall back to English voices rather than empty dropdown
+  }
 
   const scoreVoice = (v) => {
     const name = `${v.name || ''}`.toLowerCase();
-    const lang = `${v.lang || ''}`.toLowerCase();
+    const vLang = `${v.lang || ''}`.toLowerCase();
     let score = 0;
 
-    if (lang.startsWith('en-us')) score += 45;
-    else if (lang.startsWith('en-gb') || lang.startsWith('en-au') || lang.startsWith('en-ca')) score += 35;
-    else if (lang.startsWith('en')) score += 20;
+    if (vLang.startsWith('en-us')) score += 45;
+    else if (vLang.startsWith('en-gb') || vLang.startsWith('en-au') || vLang.startsWith('en-ca')) score += 35;
+    else if (vLang.startsWith('en')) score += 20;
     else score -= 100;
 
     if (name.includes('natural')) score += 60;
@@ -156,7 +237,7 @@ export function rankBrowserVoices(voices) {
     .sort((a, b) => scoreVoice(b) - scoreVoice(a));
 }
 
-// Encode Float32Array PCM samples to a standard 16-bit WAV Blob (fallback if audio.toBlob missing)
+// Encode Float32Array PCM samples to a standard 16-bit WAV Blob
 function encodeFloat32ToWav(samples, sampleRate = 24000) {
   const numSamples = samples.length;
   const buffer = new ArrayBuffer(44 + numSamples * 2);
@@ -186,18 +267,170 @@ function encodeFloat32ToWav(samples, sampleRate = 24000) {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
-// Singleton cached Kokoro-82M ONNX Neural TTS engine (runs 100% locally in browser, FREE!)
+// Split Hindi/multilingual text into <= maxChars chunks respecting Devanagari danda (।) and sentence punctuation
+export function chunkSpeechText(text, maxChars = 250) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+
+  const sentences = clean.split(/(?<=[।.?!])\s+/).filter(Boolean);
+  const chunks = [];
+  let cur = '';
+  for (const s of sentences) {
+    if (cur && cur.length + 1 + s.length > maxChars) {
+      chunks.push(cur);
+      cur = s;
+    } else {
+      cur = cur ? `${cur} ${s}` : s;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+function concatAudioChunks(chunkArrays, sampleRate, pauseSec = 0.14) {
+  const pauseSamples = Math.round(sampleRate * pauseSec);
+  const totalLen = chunkArrays.reduce(
+    (acc, arr, i) => acc + arr.length + (i < chunkArrays.length - 1 ? pauseSamples : 0),
+    0
+  );
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  chunkArrays.forEach((arr, i) => {
+    merged.set(arr, offset);
+    offset += arr.length + (i < chunkArrays.length - 1 ? pauseSamples : 0);
+  });
+  return merged;
+}
+
+// Singleton cached local ONNX Neural TTS engines (all run 100% locally in browser, FREE!)
 let kokoroInstancePromise = null;
+let supertonicInstancePromise = null;
+let mmsHindiInstancePromise = null;
+
+async function getTransformersPipeline() {
+  const mod = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+  if (mod.env) {
+    mod.env.allowRemoteModels = true;
+    mod.env.useBrowserCache = true;
+  }
+  return mod.pipeline;
+}
+
+async function synthesizeSupertonicHindi({ spoken, voice = 'M1', speed = 1.04, onStatus }) {
+  if (!supertonicInstancePromise) {
+    supertonicInstancePromise = (async () => {
+      if (onStatus) onStatus('Loading Supertonic 3 Hindi 44kHz neural engine…');
+      const pipeline = await getTransformersPipeline();
+      const hasWebGPU = typeof navigator !== 'undefined' && Boolean(navigator.gpu);
+      const opts = hasWebGPU
+        ? {
+            device: 'webgpu',
+            dtype: 'fp16',
+            progress_callback: (info) => {
+              if (onStatus && info && typeof info.progress === 'number') {
+                onStatus(`Downloading Supertonic 3 Hindi (${Math.min(99, Math.round(info.progress))}% · cached locally)…`);
+              }
+            },
+          }
+        : {
+            device: 'wasm',
+            // Recommended by Supertonic-3-ONNX model card: q8 denoiser + fp32 encoder/vocoder (40% less RAM, 2.6x faster)
+            dtype: { text_encoder: 'fp32', latent_denoiser: 'q8', voice_decoder: 'fp32' },
+            progress_callback: (info) => {
+              if (onStatus && info && typeof info.progress === 'number') {
+                onStatus(`Downloading Supertonic 3 Hindi (${Math.min(99, Math.round(info.progress))}% · cached locally)…`);
+              }
+            },
+          };
+      return await pipeline('text-to-speech', 'open-world-group/Supertonic-3-ONNX', opts);
+    })().catch((err) => {
+      supertonicInstancePromise = null;
+      throw err;
+    });
+  }
+
+  const tts = await supertonicInstancePromise;
+  const safeVoice = ['M1', 'M2', 'M3', 'M4', 'M5', 'F1', 'F2', 'F3', 'F4', 'F5'].includes(voice) ? voice : 'M1';
+  const speakerUrl = `https://huggingface.co/open-world-group/Supertonic-3-ONNX/resolve/main/voices/${safeVoice}.bin`;
+  const chunks = chunkSpeechText(spoken, 250);
+  const pcmParts = [];
+  let sr = 44100;
+
+  for (let i = 0; i < chunks.length; i++) {
+    if (onStatus) onStatus(`Synthesizing Hindi neural voice (${i + 1}/${chunks.length})…`);
+    const out = await tts(`<hi>${chunks[i]}</hi>`, {
+      speaker_embeddings: speakerUrl,
+      num_inference_steps: 8,
+      speed,
+    });
+    if (out && out.audio) {
+      pcmParts.push(out.audio);
+      if (out.sampling_rate) sr = out.sampling_rate;
+    }
+  }
+  if (!pcmParts.length) throw new Error('Supertonic 3 returned empty audio.');
+  return encodeFloat32ToWav(concatAudioChunks(pcmParts, sr, 0.14), sr);
+}
+
+async function synthesizeMmsHindi({ spoken, onStatus }) {
+  if (!mmsHindiInstancePromise) {
+    mmsHindiInstancePromise = (async () => {
+      if (onStatus) onStatus('Loading Meta MMS-TTS Hindi neural engine…');
+      const pipeline = await getTransformersPipeline();
+      return await pipeline('text-to-speech', 'Xenova/mms-tts-hin', {
+        progress_callback: (info) => {
+          if (onStatus && info && typeof info.progress === 'number') {
+            onStatus(`Downloading MMS Hindi voice (${Math.min(99, Math.round(info.progress))}% · cached locally)…`);
+          }
+        },
+      });
+    })().catch((err) => {
+      mmsHindiInstancePromise = null;
+      throw err;
+    });
+  }
+
+  const tts = await mmsHindiInstancePromise;
+  const chunks = chunkSpeechText(spoken, 220);
+  const pcmParts = [];
+  let sr = 16000;
+  for (let i = 0; i < chunks.length; i++) {
+    if (onStatus) onStatus(`Synthesizing MMS Hindi voice (${i + 1}/${chunks.length})…`);
+    const out = await tts(chunks[i]);
+    if (out && out.audio) {
+      pcmParts.push(out.audio);
+      if (out.sampling_rate) sr = out.sampling_rate;
+    }
+  }
+  if (!pcmParts.length) throw new Error('MMS-TTS Hindi returned empty audio.');
+  return encodeFloat32ToWav(concatAudioChunks(pcmParts, sr, 0.16), sr);
+}
 
 export async function generateFreeNeuralVoice({
   voice = 'am_michael',
   text,
   speed = 1.05,
+  lang = 'en',
   onStatus,
 } = {}) {
-  const spoken = toSpokenText(text);
+  const spoken = toSpokenText(text, lang);
   if (!spoken) throw new Error('Script is empty.');
 
+  // Hindi local neural TTS: Supertonic 3 (44.1kHz studio quality) with automatic Meta MMS-TTS Hindi fallback
+  if (lang === 'hi') {
+    if (voice === 'mms-hin') {
+      return await synthesizeMmsHindi({ spoken, onStatus });
+    }
+    try {
+      return await synthesizeSupertonicHindi({ spoken, voice, speed, onStatus });
+    } catch (err) {
+      if (onStatus) onStatus('Supertonic 3 unavailable on this device — switching to Meta MMS Hindi…');
+      return await synthesizeMmsHindi({ spoken, onStatus });
+    }
+  }
+
+  // English local neural TTS: Kokoro-82M ONNX (kokoro-js)
   if (!kokoroInstancePromise) {
     kokoroInstancePromise = (async () => {
       if (onStatus) onStatus('Loading Kokoro-82M neural engine…');
@@ -210,7 +443,7 @@ export async function generateFreeNeuralVoice({
           if (!onStatus || !info) return;
           if (typeof info.progress === 'number') {
             const pct = Math.min(99, Math.round(info.progress));
-            onStatus(`Downloading Free AI Voice model (${pct}% · cached after 1st run)…`);
+            onStatus(`Downloading Kokoro AI Voice (${pct}% · cached after 1st run)…`);
           }
         },
       });
@@ -234,13 +467,16 @@ export async function generateFreeNeuralVoice({
 }
 
 // Optional BYOK Cloud Studio Human AI Voice (ElevenLabs Flash v2.5 / OpenAI TTS) -> MP3 Blob
-export async function generateStudioAudio({ provider, apiKey, voice, text }) {
+export async function generateStudioAudio({ provider, apiKey, voice, text, lang = 'en' }) {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey) throw new Error('Paste your API key first.');
-  const spoken = toSpokenText(text);
+  const spoken = toSpokenText(text, lang);
   if (!spoken) throw new Error('Script is empty.');
 
   if (provider === 'openai') {
+    const instructions = lang === 'hi'
+      ? 'Speak natural, energetic Indian Hindi sports commentary for a punchy 15-second Instagram Reel. Clear Hindi pronunciation, lively pacing, brief dramatic pause before "क्या आप जानते हैं?".'
+      : 'Speak like an energetic, conversational sports creator making a punchy 15-second Instagram Reel. Clear accent, upbeat pacing, natural pauses before "Did you know?".';
     const res = await fetch('https://api.openai.com/v1/audio/speech', {
       method: 'POST',
       headers: {
@@ -252,7 +488,7 @@ export async function generateStudioAudio({ provider, apiKey, voice, text }) {
         voice: voice || 'onyx',
         input: spoken,
         response_format: 'mp3',
-        instructions: 'Speak like an energetic, conversational young NBA creator making a punchy 15-second Instagram Reel. Clear American accent, upbeat pacing, natural pauses before "Did you know?".',
+        instructions,
       }),
     });
     if (!res.ok) {
@@ -264,7 +500,14 @@ export async function generateStudioAudio({ provider, apiKey, voice, text }) {
 
   if (provider === 'elevenlabs') {
     const voiceId = (voice || 'pNInz6obpgDQGcFmaJgB').trim();
-    // Flash v2.5 gives 2x credits (20,000 free chars/month on ElevenLabs Free tier!)
+    // Flash v2.5 supports 32 languages including native Hindi (20,000 free chars/month on Free tier!)
+    const body = {
+      text: spoken,
+      model_id: 'eleven_flash_v2_5',
+      voice_settings: { stability: 0.45, similarity_boost: 0.78, style: 0.35, use_speaker_boost: true },
+    };
+    if (lang === 'hi') body.language_code = 'hi';
+
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
       method: 'POST',
       headers: {
@@ -272,11 +515,7 @@ export async function generateStudioAudio({ provider, apiKey, voice, text }) {
         'Content-Type': 'application/json',
         Accept: 'audio/mpeg',
       },
-      body: JSON.stringify({
-        text: spoken,
-        model_id: 'eleven_flash_v2_5',
-        voice_settings: { stability: 0.45, similarity_boost: 0.78, style: 0.35, use_speaker_boost: true },
-      }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');

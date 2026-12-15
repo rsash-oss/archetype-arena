@@ -7,7 +7,7 @@
   <meta name="description" content="Pit trending Cricket and NBA stars against legends across eras with pace-adjusted radar charts, Free in-browser Kokoro AI voiceovers, and 9:16 MP4 / PNG broadcast cards." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -18,6 +18,10 @@
         <p id="brand-sub" class="brand-sub">Trending cricket stars vs. legends across eras — radar charts, Free AI voiceovers &amp; 9:16 MP4 Reels.</p>
       </div>
       <div class="header-right">
+        <label class="plain-toggle-pill" title="Check for Hindi text, captions & voices (default ON for Cricket); uncheck for English">
+          <input type="checkbox" id="hindi-mode-check" checked />
+          <span id="hindi-toggle-label">हिन्दी (Hindi)</span>
+        </label>
         <label class="plain-toggle-pill" title="Show beginner-friendly skill labels instead of stat abbreviations">
           <input type="checkbox" id="plain-english-check" checked />
           <span>Plain-English Labels</span>
@@ -107,7 +111,7 @@
         </div>
 
         <div class="insight-box">
-          <div class="insight-kicker">Did You Know?</div>
+          <div id="insight-kicker" class="insight-kicker">क्या आप जानते हैं? (Did You Know?)</div>
           <p id="insight-text" class="insight-text"></p>
         </div>
 
@@ -195,8 +199,8 @@
 
         <div id="toast-status" class="toast-status" role="status" aria-live="polite"></div>
 
-        <!-- Voiceover Script + FREE In-Browser Kokoro AI Voice + Cloud Studio + Upload/Mic -->
-        <section class="script-studio" aria-label="Reel voiceover script, Free Kokoro AI voice, and MP4 narration">
+        <!-- Voiceover Script + FREE In-Browser Neural AI Voices (Supertonic 3 Hindi / Kokoro English) + MS/Google Voices -->
+        <section class="script-studio" aria-label="Reel voiceover script, local AI voice, and MP4 narration">
           <div class="script-head">
             <div>
               <div class="script-kicker">Audio / Reel Voiceover Script</div>
@@ -215,17 +219,17 @@
             aria-label="Editable voiceover script"
           ></textarea>
 
-          <!-- FREE Human Neural AI Voice (Kokoro-82M — ZERO API KEY, Bakes Directly into MP4!) -->
+          <!-- FREE Human Neural AI Voice (Supertonic 3 44kHz for Hindi · Kokoro-82M for English — ZERO API KEY!) -->
           <div class="audio-mux-box">
             <div class="audio-mux-head">
-              <span class="script-kicker" style="font-size:0.68rem;">Free Human AI Voice (Kokoro-82M · No API Key)</span>
+              <span id="local-ai-kicker" class="script-kicker" style="font-size:0.68rem;">Free Local Hindi AI Voice (Supertonic 3 · 44kHz)</span>
               <span id="audio-track-status" class="audio-pill">SFX Beat Only</span>
             </div>
             <div class="voice-picker-row">
-              <select id="kokoro-voice-select" class="voice-select" aria-label="Choose free Kokoro AI human voice"></select>
+              <select id="kokoro-voice-select" class="voice-select" aria-label="Choose free local neural AI voice"></select>
               <button type="button" id="btn-kokoro-gen" class="btn-kokoro">⚡ Generate</button>
             </div>
-            <p id="kokoro-status" class="studio-tts-note">Runs 100% free in your browser (downloads ~86MB neural model once, cached locally) and auto-syncs into your MP4.</p>
+            <p id="kokoro-status" class="studio-tts-note">Runs 100% locally in your browser (cached after 1st run, zero API key) and auto-syncs into your MP4.</p>
 
             <div id="attached-audio-bar" class="attached-audio-bar" hidden>
               <audio id="attached-audio-player" controls class="audio-player"></audio>
@@ -244,15 +248,15 @@
               <button type="button" id="btn-record-mic" class="btn-secondary">🎙 Record Mic</button>
             </div>
 
-            <!-- Cloud Studio AI Voices (ElevenLabs Flash v2.5 / OpenAI — Optional BYOK) -->
+            <!-- Cloud Studio AI Voices (ElevenLabs Flash v2.5 / OpenAI — Optional BYOK, speaks Hindi & English) -->
             <details class="studio-tts-details">
-              <summary>☁ Cloud Studio AI Voice (ElevenLabs Free Tier / OpenAI)</summary>
+              <summary>☁ Cloud Studio AI Voice (ElevenLabs Free Tier / OpenAI · EN &amp; हिन्दी)</summary>
               <div class="studio-tts-body">
-                <p class="studio-tts-note">Optional: paste your own ElevenLabs (20k free chars/mo on Flash v2.5) or OpenAI key. Saved only in your browser — never sent to GitHub.</p>
+                <p class="studio-tts-note">Optional: paste your own ElevenLabs (20k free chars/mo on Flash v2.5, native Hindi!) or OpenAI key. Saved only in your browser — never sent to GitHub.</p>
                 <div class="studio-tts-grid">
                   <select id="tts-provider" class="voice-select" aria-label="Cloud AI Voice provider">
-                    <option value="elevenlabs">ElevenLabs (Flash v2.5 · Free Tier)</option>
-                    <option value="openai">OpenAI TTS (gpt-4o-mini-tts)</option>
+                    <option value="elevenlabs">ElevenLabs (Flash v2.5 · EN &amp; हिन्दी)</option>
+                    <option value="openai">OpenAI TTS (gpt-4o-mini-tts · EN &amp; हिन्दी)</option>
                   </select>
                   <select id="tts-voice-eleven-select" class="voice-select" aria-label="ElevenLabs voice"></select>
                   <select id="tts-voice-openai" class="voice-select" aria-label="OpenAI voice" hidden>
@@ -268,12 +272,12 @@
               </div>
             </details>
 
-            <!-- Instant Free Browser Speech Fallback -->
-            <details class="studio-tts-details">
-              <summary>🔊 Quick Browser Speech Preview (Instant Listen Only)</summary>
+            <!-- Instant Free Microsoft & Google Browser Voices (Madhur / Swara / Google हिन्दी) -->
+            <details class="studio-tts-details" open>
+              <summary id="browser-voice-summary">🔊 Microsoft / Google Hindi Voices (Instant Listen)</summary>
               <div class="studio-tts-body">
                 <div class="voice-picker-row">
-                  <select id="voice-select" class="voice-select" aria-label="Select browser preview voice"></select>
+                  <select id="voice-select" class="voice-select" aria-label="Select Microsoft or Google browser voice"></select>
                   <button type="button" id="btn-voice-preview" class="btn-secondary" style="white-space:nowrap;">🔊 Listen</button>
                 </div>
               </div>

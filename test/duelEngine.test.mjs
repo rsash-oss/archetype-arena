@@ -11,7 +11,7 @@ import {
   generateSrtFromScript,
 } from '../src/engine/duelEngine.js';
 import { wrapTextBounded } from '../src/render/cardCanvas.js';
-import { toSpokenText, rankBrowserVoices } from '../src/engine/speechEngine.js';
+import { toSpokenText, rankBrowserVoices, getLocalVoicesForLang, chunkSpeechText } from '../src/engine/speechEngine.js';
 
 test('dataset includes 12 NBA archetypes across all 4 eras', () => {
   assert.equal(ARCHETYPES.length, 12);
@@ -317,5 +317,95 @@ test('wrapTextBounded keeps all 48 Cricket cohort exemplar lists within card col
     }
   }
 });
+
+// ======================== HINDI TEXT & VOICE TESTS ========================
+
+test('parseDuelFromQuery defaults to Hindi for Cricket and English for NBA', () => {
+  const cricketDefault = parseDuelFromQuery('');
+  assert.equal(cricketDefault.sport, 'cricket');
+  assert.equal(cricketDefault.lang, 'hi');
+
+  const cricketEn = parseDuelFromQuery('?sport=cricket&lang=en');
+  assert.equal(cricketEn.sport, 'cricket');
+  assert.equal(cricketEn.lang, 'en');
+
+  const nbaDefault = parseDuelFromQuery('?sport=nba');
+  assert.equal(nbaDefault.sport, 'nba');
+  assert.equal(nbaDefault.lang, 'en');
+
+  const nbaHi = parseDuelFromQuery('?sport=nba&lang=hi');
+  assert.equal(nbaHi.sport, 'nba');
+  assert.equal(nbaHi.lang, 'hi');
+});
+
+test('Hindi duel generates natural Devanagari insight, 15s/30s scripts, and Time-Machine summary', () => {
+  const duel = buildDuel({
+    sport: 'cricket',
+    lang: 'hi',
+    a: 'anchor-batter',
+    eraA: '1990s',
+    playerA: 'Sachin Tendulkar',
+    b: 'death-specialist',
+    eraB: '2020s',
+    playerB: 'Jasprit Bumrah',
+  });
+
+  assert.equal(duel.lang, 'hi');
+  assert.match(duel.insight, /[\u0900-\u097F]/);
+  assert.match(duel.insight, /90 के दशक/);
+  assert.match(duel.insight, /2020 के दशक/);
+
+  const vo15 = generateVoiceoverScript(duel, 15, 'hi');
+  assert.equal(vo15.lang, 'hi');
+  assert.match(vo15.text, /सचिन तेंदुलकर/);
+  assert.match(vo15.text, /जसप्रीत बुमराह/);
+  assert.match(vo15.text, /क्या आप जानते हैं\?/);
+
+  const vo30 = generateVoiceoverScript(duel, 30, 'hi');
+  assert.ok(vo30.wordCount > vo15.wordCount);
+  assert.match(vo30.text, /कमेंट में बताओ/);
+
+  const tm = computeEraTranslation(duel.sideA, '2020s', 'hi');
+  assert.match(tm.summary, /सचिन तेंदुलकर/);
+  assert.match(tm.summary, /स्ट्राइक रेट/);
+
+  const srt = generateSrtFromScript(vo15.text, 16);
+  assert.match(srt, /^1\n00:00:00,000 -->/);
+});
+
+test('Hindi local neural voices, Hindi spoken normalizer, and Microsoft/Google hi-IN ranking work cleanly', () => {
+  const hiVoices = getLocalVoicesForLang('hi');
+  assert.ok(hiVoices.some((v) => v.engine === 'supertonic3' && v.id === 'M1'));
+  assert.ok(hiVoices.some((v) => v.engine === 'mms' && v.id === 'mms-hin'));
+
+  const enVoices = getLocalVoicesForLang('en');
+  assert.ok(enVoices.some((v) => v.id === 'am_michael'));
+
+  const spokenHi = toSpokenText('सचिन तेंदुलकर vs बुमराह: +12.5% बाउंड्री, 145 SR, 6.95 ECON, 360° शॉट्स।', 'hi');
+  assert.match(spokenHi, /बनाम/);
+  assert.match(spokenHi, /प्लस 12\.5 प्रतिशत/);
+  assert.match(spokenHi, /स्ट्राइक रेट/);
+  assert.match(spokenHi, /इकोनॉमी रेट/);
+  assert.match(spokenHi, /360 डिग्री/);
+
+  const chunks = chunkSpeechText('पहला वाक्य यहाँ खत्म होता है। दूसरा वाक्य थोड़ा लंबा है और क्रिकेट के आंकड़े बताता है। तीसरा वाक्य निष्कर्ष है।', 55);
+  assert.ok(chunks.length >= 2);
+  for (const c of chunks) assert.ok(c.length <= 120);
+
+  const mockBrowserVoices = [
+    { name: 'Google US English', lang: 'en-US' },
+    { name: 'Microsoft Hemant - Hindi (India)', lang: 'hi-IN' },
+    { name: 'Google हिन्दी', lang: 'hi-IN' },
+    { name: 'Microsoft Swara Online (Natural) - Hindi (India)', lang: 'hi-IN' },
+    { name: 'Microsoft Madhur Online (Natural) - Hindi (India)', lang: 'hi-IN' },
+    { name: 'espeak Hindi', lang: 'hi' },
+  ];
+  const rankedHi = rankBrowserVoices(mockBrowserVoices, 'hi');
+  assert.equal(rankedHi[0].name, 'Microsoft Madhur Online (Natural) - Hindi (India)');
+  assert.equal(rankedHi[1].name, 'Microsoft Swara Online (Natural) - Hindi (India)');
+  assert.equal(rankedHi[2].name, 'Google हिन्दी');
+  assert.equal(rankedHi[rankedHi.length - 1].name, 'espeak Hindi');
+});
+
 
 

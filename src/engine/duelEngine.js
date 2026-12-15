@@ -314,7 +314,262 @@ function pluralizeArchetype(label) {
   return `${label}s`;
 }
 
-export function generateInsight(sideA, sideB, sportId = 'nba') {
+const HI_ERA_LABELS = {
+  '1990s': '90 के दशक',
+  '2000s': '2000 के दशक',
+  '2010s': '2010 के दशक',
+  '2020s': '2020 के दशक',
+};
+
+const HI_ARCHETYPE_LABELS = {
+  // Cricket (12)
+  'anchor-batter': 'एंकर बैटर',
+  'powerplay-dasher': 'पॉवरप्ले डैशर',
+  '360-innovator': '360° इनोवेटर',
+  'finisher-striker': 'फिनिशर स्ट्राइकर',
+  'death-specialist': 'डेथ-ओवर स्पेशलिस्ट',
+  'express-pacer': 'एक्सप्रेस पेसर',
+  'swing-king': 'स्विंग किंग',
+  'mystery-spinner': 'मिस्ट्री स्पिनर',
+  'wrist-spinner': 'रिस्ट स्पिनर',
+  'pace-allrounder': 'पेस ऑलराउंडर',
+  'spin-allrounder': 'स्पिन ऑलराउंडर',
+  'keeper-batter': 'कीपर-बैटर',
+  // NBA (12)
+  'two-way-wing': 'टू-वे विंग',
+  'stretch-five': 'स्ट्रेच फाइव',
+  'floor-general-pg': 'फ्लोर जनरल पीजी',
+  'rim-running-big': 'रिम-रनिंग बिग',
+  '3-and-d-wing': 'थ्री-एंड-डी विंग',
+  'scoring-combo-guard': 'स्कोरिंग कॉम्बो गार्ड',
+  'heliocentric-creator': 'हेलियोसेंट्रिक क्रिएटर',
+  'post-hub-big': 'पोस्ट-हब बिग',
+  'movement-shooter': 'मूवमेंट शूटर',
+  'slasher-wing': 'स्लैशर विंग',
+  'switchable-four': 'स्विचेबल फोर',
+  'sixth-man-spark': 'सिक्स्थ मैन स्पार्क',
+};
+
+const HI_PLAYER_NAMES = {
+  // Cricket legends & trending 2025-26 stars
+  'Sachin Tendulkar': 'सचिन तेंदुलकर',
+  'Jasprit Bumrah': 'जसप्रीत बुमराह',
+  'Virat Kohli': 'विराट कोहली',
+  'Suryakumar Yadav': 'सूर्यकुमार यादव',
+  'Abhishek Sharma': 'अभिषेक शर्मा',
+  'Yashasvi Jaiswal': 'यशस्वी जायसवाल',
+  'Shubman Gill': 'शुभमन गिल',
+  'Rinku Singh': 'रिंकू सिंह',
+  'MS Dhoni': 'एमएस धोनी',
+  'Rohit Sharma': 'रोहित शर्मा',
+  'Virender Sehwag': 'वीरेंद्र सहवाग',
+  'AB de Villiers': 'एबी डिविलियर्स',
+  'Wasim Akram': 'वसीम अकरम',
+  'Waqar Younis': 'वकार यूनुस',
+  'Shane Warne': 'शेन वॉर्न',
+  'Muttiah Muralitharan': 'मुथैया मुरलीधरन',
+  'Rashid Khan': 'राशिद खान',
+  'Varun Chakravarthy': 'वरुण चक्रवर्ती',
+  'Arshdeep Singh': 'अर्शदीप सिंह',
+  'Hardik Pandya': 'हार्दिक पांड्या',
+  'Ravindra Jadeja': 'रवींद्र जडेजा',
+  'Rishabh Pant': 'ऋषभ पंत',
+  'Travis Head': 'ट्रैविस हेड',
+  'Heinrich Klaasen': 'हेनरिक क्लासेन',
+  'Lasith Malinga': 'लसिथ मलिंगा',
+  'Babar Azam': 'बाबर आज़म',
+  'Sanath Jayasuriya': 'सनथ जयसूर्या',
+  'Adam Gilchrist': 'एडम गिलक्रिस्ट',
+  'Ricky Ponting': 'रिकी पोंटिंग',
+  'Brian Lara': 'ब्रायन लारा',
+  'Jacques Kallis': 'जैक कैलिस',
+  'Yuvraj Singh': 'युवराज सिंह',
+  'Shoaib Akhtar': 'शोएब अख्तर',
+  'Brett Lee': 'ब्रेट ली',
+  'Dale Steyn': 'डेल स्टेन',
+  'Glenn McGrath': 'ग्लेन मैक्ग्रा',
+  'Mitchell Starc': 'मिशेल स्टार्क',
+  'Jofra Archer': 'जोफ्रा आर्चर',
+  'Mayank Yadav': 'मयंक यादव',
+  'Matheesha Pathirana': 'मथीशा पथिराना',
+  'Nitish Kumar Reddy': 'नीतीश कुमार रेड्डी',
+  'Jos Buttler': 'जोस बटलर',
+  'Nicholas Pooran': 'निकोलस पूरन',
+  'Glenn Maxwell': 'ग्लेन मैक्सवेल',
+  'Ben Stokes': 'बेन स्टोक्स',
+  'Sunil Narine': 'सुनील नरेन',
+  'Kuldeep Yadav': 'कुलदीप यादव',
+  'Yuzvendra Chahal': 'युजवेंद्र चहल',
+  'Anil Kumble': 'अनिल कुंबले',
+  'Saqlain Mushtaq': 'सकलैन मुश्ताक',
+  'Harbhajan Singh': 'हरभजन सिंह',
+  'Ravichandran Ashwin': 'रविचंद्रन अश्विन',
+  'Pat Cummins': 'पैट कमिंस',
+  'Shaheen Afridi': 'शाहीन अफरीदी',
+  'Trent Boult': 'ट्रेंट बोल्ट',
+  'Bhuvneshwar Kumar': 'भुवनेश्वर कुमार',
+  'Mohammed Shami': 'मोहम्मद शमी',
+  'Kane Williamson': 'केन विलियमसन',
+  'Joe Root': 'जो रूट',
+  'Steve Smith': 'स्टीव स्मिथ',
+  'Chris Gayle': 'क्रिस गेल',
+  'Kieron Pollard': 'कीरोन पोलार्ड',
+  'Andre Russell': 'आंद्रे रसेल',
+  'Shahid Afridi': 'शाहिद अफरीदी',
+  'Kapil Dev': 'कपिल देव',
+  'Lance Klusener': 'लांस क्लूजनर',
+  'Andrew Flintoff': 'एंड्रयू फ्लिंटॉफ',
+  'Shakib Al Hasan': 'शाकिब अल हसन',
+  'Axar Patel': 'अक्षर पटेल',
+  'Sanju Samson': 'संजू सैमसन',
+  'Kumar Sangakkara': 'कुमार संगकारा',
+  'Brendon McCullum': 'ब्रेंडन मैकुलम',
+  'Quinton de Kock': 'क्विंटन डी कॉक',
+  'Phil Salt': 'फिल सॉल्ट',
+  // NBA stars
+  'Michael Jordan': 'माइकल जॉर्डन',
+  'Victor Wembanyama': 'विक्टर वेम्बान्यामा',
+  'LeBron James': 'लेब्रॉन जेम्स',
+  'Stephen Curry': 'स्टेफ करी',
+  'Kobe Bryant': 'कोबी ब्रायंट',
+  'Anthony Edwards': 'एंथनी एडवर्ड्स',
+  'Shai Gilgeous-Alexander': 'शाई गिलजस-अलेक्जेंडर',
+  'Nikola Jokić': 'निकोला योकिच',
+  'Luka Dončić': 'लुका डॉन्चिच',
+  'Cooper Flagg': 'कूपर फ्लैग',
+  'Scottie Pippen': 'स्कॉटी पिप्पेन',
+  'Kawhi Leonard': 'कावाई लियोनार्ड',
+  'Kevin Durant': 'केविन ड्यूरेंट',
+  'Giannis Antetokounmpo': 'यानिस एंटेटोकोनम्पो',
+  "Shaquille O'Neal": 'शकील ओनील',
+  'Tim Duncan': 'टिम डंकन',
+  'Dennis Rodman': 'डेनिस रॉडमैन',
+  'Allen Iverson': 'एलन आइवरसन',
+  'Dirk Nowitzki': 'डर्क नोवित्ज़की',
+  'Joel Embiid': 'जोएल एम्बीड',
+  'Jayson Tatum': 'जेसन टैटम',
+  'Chet Holmgren': 'चेट होल्मग्रेन',
+};
+
+export function toHindiName(name) {
+  return HI_PLAYER_NAMES[name] || name;
+}
+
+export function toHindiArchetype(slug, fallbackLabel = '') {
+  return HI_ARCHETYPE_LABELS[slug] || fallbackLabel || slug;
+}
+
+export function toHindiEra(eraId) {
+  return HI_ERA_LABELS[eraId] || eraId;
+}
+
+function generateHindiInsight(sideA, sideB, sportId = 'cricket') {
+  const isSameArchetype = sideA.slug === sideB.slug;
+  const labelA = toHindiArchetype(sideA.slug, sideA.label);
+  const labelB = toHindiArchetype(sideB.slug, sideB.label);
+  const nameA = `${toHindiEra(sideA.era)} के ${labelA}`;
+  const nameB = `${toHindiEra(sideB.era)} के ${labelB}`;
+
+  if (sportId === 'cricket') {
+    if (isSameArchetype && sideA.era === sideB.era) {
+      return `यह एक ही दौर का मुकाबला है: अलग दशक या रोल चुनें और क्रॉस-एरा अंतर देखें (${nameA} का इम्पैक्ट रेटिंग ${sideA.metrics.impact_rating} है)।`;
+    }
+    if (isSameArchetype) {
+      const dSr = roundTo(sideB.metrics.sr_per_100 - sideA.metrics.sr_per_100, 1);
+      const dBdry = roundTo(sideB.metrics.boundary_pct - sideA.metrics.boundary_pct, 1);
+      const sSr = dSr >= 0 ? `+${dSr}` : `${dSr}`;
+      const sBdry = dBdry >= 0 ? `+${dBdry}` : `${dBdry}`;
+      return `${labelA} का क्रॉस-एरा बदलाव: ${toHindiEra(sideA.era)} से ${toHindiEra(sideB.era)} तक स्ट्राइक रेट ${sSr} रन प्रति 100 बॉल बदला और बाउंड्री रेट में ${sBdry}% का फर्क आया।`;
+    }
+
+    const hiCricketKeys = [
+      { key: 'wkts_per_100', phrase: 'विकेट प्रति 100 बॉल' },
+      { key: 'boundary_pct', phrase: 'बाउंड्री रेट (चौके और छक्के)' },
+      { key: 'sr_per_100', phrase: 'स्ट्राइक रेट (प्रति 100 बॉल रन)' },
+      { key: 'dot_pct', phrase: 'डॉट-बॉल प्रेशर' },
+      { key: 'control_pct', phrase: 'शॉट कंट्रोल कंसिस्टेंसी' },
+    ];
+
+    let bestA = null;
+    let bestB = null;
+    for (const m of hiCricketKeys) {
+      const vA = sideA.metrics[m.key];
+      const vB = sideB.metrics[m.key];
+      if (vA > vB && vB > 0) {
+        const ratio = vA / vB;
+        if (!bestA || ratio > bestA.ratio) bestA = { ...m, ratio, diff: vA - vB };
+      } else if (vB > vA && vA > 0) {
+        const ratio = vB / vA;
+        if (!bestB || ratio > bestB.ratio) bestB = { ...m, ratio, diff: vB - vA };
+      }
+    }
+
+    const fmtHi = (w, l, e) => (e.ratio >= 1.3
+      ? `${w} ने ${l} से ${roundTo(e.ratio, 1)} गुना ज्यादा ${e.phrase} निकाला`
+      : `${w} ने ${l} से +${roundTo(e.diff, 1)} ज्यादा ${e.phrase} दर्ज किया`);
+
+    if (bestA && bestB) {
+      const rhs = bestB.ratio >= 1.3
+        ? `${nameB} ने ${roundTo(bestB.ratio, 1)} गुना ज्यादा ${bestB.phrase} हासिल किया`
+        : `${nameB} ने +${roundTo(bestB.diff, 1)} ज्यादा ${bestB.phrase} बनाया`;
+      return `${fmtHi(nameA, nameB, bestA)}, जबकि ${rhs}।`;
+    }
+    if (bestA) return `${fmtHi(nameA, nameB, bestA)}।`;
+    if (bestB) return `${fmtHi(nameB, nameA, bestB)}।`;
+    return `${nameA} और ${nameB} प्रति 100 बॉल के आंकड़ों में बिल्कुल बराबरी पर हैं।`;
+  }
+
+  // Hindi NBA Insight
+  if (isSameArchetype && sideA.era === sideB.era) {
+    return 'यह एक ही दौर का मुकाबला है: अलग दशक या रोल चुनें और क्रॉस-एरा अंतर देखें।';
+  }
+  if (
+    sideA.slug === 'two-way-wing' &&
+    sideA.era === '1990s' &&
+    sideB.slug === 'stretch-five' &&
+    sideB.era === '2020s'
+  ) {
+    const stlRatio = roundTo(sideA.metrics.stl_per_100 / Math.max(0.1, sideB.metrics.stl_per_100), 1);
+    const threeRatio = roundTo(sideB.metrics.three_pt_rate / Math.max(0.5, sideA.metrics.three_pt_rate), 1);
+    return `90 के दशक के टू-वे विंग्स ने 2020 के दशक के स्ट्रेच फाइव्स से ${stlRatio} गुना ज्यादा स्टील्स किए, लेकिन स्ट्रेच फाइव्स ने ${threeRatio} गुना ज्यादा थ्री-पॉइंट स्पेसिंग बनाई।`;
+  }
+
+  const hiNbaKeys = [
+    { key: 'stl_per_100', phrase: 'स्टील्स प्रति 100 पोज़ेशन' },
+    { key: 'blk_per_100', phrase: 'ब्लॉक्स प्रति 100 पोज़ेशन' },
+    { key: 'ast_per_100', phrase: 'असिस्ट्स प्रति 100 पोज़ेशन' },
+    { key: 'three_pt_rate', phrase: 'थ्री-पॉइंट अटेम्प्ट रेट' },
+    { key: 'pts_per_100', phrase: 'पॉइंट्स प्रति 100 पोज़ेशन' },
+  ];
+  let bestA = null;
+  let bestB = null;
+  for (const m of hiNbaKeys) {
+    const vA = sideA.metrics[m.key];
+    const vB = sideB.metrics[m.key];
+    if (vA > vB && vB > 0) {
+      const ratio = vA / vB;
+      if (!bestA || ratio > bestA.ratio) bestA = { ...m, ratio, diff: vA - vB };
+    } else if (vB > vA && vA > 0) {
+      const ratio = vB / vA;
+      if (!bestB || ratio > bestB.ratio) bestB = { ...m, ratio, diff: vB - vA };
+    }
+  }
+  if (bestA && bestB) {
+    const aPart = bestA.ratio >= 1.35
+      ? `${nameA} ने ${nameB} से ${roundTo(bestA.ratio, 1)} गुना ज्यादा ${bestA.phrase} किया`
+      : `${nameA} ने ${nameB} से +${roundTo(bestA.diff, 1)} ज्यादा ${bestA.phrase} किया`;
+    const bPart = bestB.ratio >= 1.35
+      ? `${nameB} ने ${roundTo(bestB.ratio, 1)} गुना ज्यादा ${bestB.phrase} निकाला`
+      : `${nameB} ने +${roundTo(bestB.diff, 1)} ज्यादा ${bestB.phrase} किया`;
+    return `${aPart}, जबकि ${bPart}।`;
+  }
+  return `${nameA} और ${nameB} पेस-एडजस्टेड आंकड़ों में कांटे की टक्कर दे रहे हैं।`;
+}
+
+export function generateInsight(sideA, sideB, sportId = 'nba', lang = 'en') {
+  if (lang === 'hi') {
+    return generateHindiInsight(sideA, sideB, sportId);
+  }
   const isSameArchetype = sideA.slug === sideB.slug;
   const nameA = `${sideA.era} ${pluralizeArchetype(sideA.label)}`;
   const nameB = `${sideB.era} ${pluralizeArchetype(sideB.label)}`;
@@ -444,6 +699,7 @@ function inferSport(sport, slugA) {
 
 export function buildDuel({
   sport,
+  lang = 'en',
   a,
   eraA,
   playerA = '',
@@ -455,6 +711,7 @@ export function buildDuel({
   baseUrl = 'https://archetypearena.app',
 } = {}) {
   const resolvedSport = inferSport(sport, a);
+  const resolvedLang = lang === 'hi' ? 'hi' : 'en';
   const cfg = getSportConfig(resolvedSport);
   const def = cfg.defaultMatchup;
 
@@ -465,7 +722,12 @@ export function buildDuel({
 
   const sideA = computeCohortSide(slugA, eA, split, tier, playerA, cfg.id);
   const sideB = computeCohortSide(slugB, eB, split, tier, playerB, cfg.id);
-  const insight = generateInsight(sideA, sideB, cfg.id);
+  sideA.hiName = toHindiName(sideA.headliner);
+  sideB.hiName = toHindiName(sideB.headliner);
+  sideA.hiLabel = toHindiArchetype(sideA.slug, sideA.label);
+  sideB.hiLabel = toHindiArchetype(sideB.slug, sideB.label);
+
+  const insight = generateInsight(sideA, sideB, cfg.id, resolvedLang);
 
   const compactA = sideA.slug.replace(/-/g, '');
   const compactB = sideB.slug.replace(/-/g, '');
@@ -503,6 +765,7 @@ export function buildDuel({
 
   const queryParams = new URLSearchParams({
     sport: cfg.id,
+    lang: resolvedLang,
     a: sideA.slug,
     eraA: sideA.era,
     b: sideB.slug,
@@ -512,12 +775,13 @@ export function buildDuel({
   });
 
   const cleanBase = baseUrl.replace(/\/$/, '');
-  const deep_link = `${cleanBase}/duel/${compactA}-vs-${compactB}?sport=${cfg.id}&era=${sideA.era},${sideB.era}&split=${split}&tier=${tier}`;
+  const deep_link = `${cleanBase}/duel/${compactA}-vs-${compactB}?sport=${cfg.id}&lang=${resolvedLang}&era=${sideA.era},${sideB.era}&split=${split}&tier=${tier}`;
   const local_link = `?${queryParams.toString()}`;
 
   const schemaPayload = {
     duel_id,
     sport: cfg.label,
+    lang: resolvedLang,
     filters: { split, cohort_tier: tier },
     archetype_a: {
       slug: sideA.slug,
@@ -550,6 +814,7 @@ export function buildDuel({
     duel_id,
     sport: cfg.label,
     sportId: cfg.id,
+    lang: resolvedLang,
     sportConfig: cfg,
     split,
     tier,
@@ -581,6 +846,9 @@ export function parseDuelFromQuery(searchString, defaultSport = 'cricket') {
   const validEras = new Set(cfg.eras.map((x) => x.id));
   const def = cfg.defaultMatchup;
 
+  const rawLang = (params.get('lang') || '').toLowerCase();
+  const lang = rawLang === 'hi' || rawLang === 'en' ? rawLang : (cfg.id === 'cricket' ? 'hi' : 'en');
+
   const a = validSlugs.has(params.get('a')) ? params.get('a') : def.a;
   const b = validSlugs.has(params.get('b')) ? params.get('b') : def.b;
   const eraA = validEras.has(params.get('eraA')) ? params.get('eraA') : def.eraA;
@@ -588,7 +856,7 @@ export function parseDuelFromQuery(searchString, defaultSport = 'cricket') {
   const split = params.get('split') === 'playoffs' ? 'playoffs' : 'regular';
   const tier = ['p50', 'p75', 'p90'].includes(params.get('tier')) ? params.get('tier') : 'p50';
 
-  return { sport: cfg.id, a, eraA, b, eraB, split, tier };
+  return { sport: cfg.id, lang, a, eraA, b, eraB, split, tier };
 }
 
 function normalizeSearch(str) {
@@ -665,7 +933,7 @@ export function searchPlayers(query, limit = 6, sportId = 'nba') {
   return matches.slice(0, limit);
 }
 
-export function computeEraTranslation(sourceSide, targetEraId) {
+export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
   const cfg = getSportConfig(sourceSide.sport || 'nba');
   const allMetrics = [...cfg.metrics, ...cfg.extraMetrics];
   const targetBaseline = cfg.eraBaselines[targetEraId] || cfg.eraBaselines['2020s'];
@@ -690,7 +958,21 @@ export function computeEraTranslation(sourceSide, targetEraId) {
 
   const sameEra = sourceSide.era === targetEraId;
   let summary = '';
-  if (sameEra) {
+  if (lang === 'hi') {
+    const hiName = toHindiName(sourceSide.headliner || sourceSide.shortName);
+    const hiLabel = toHindiArchetype(sourceSide.slug, sourceSide.label);
+    if (sameEra) {
+      summary = `${toHindiEra(sourceSide.era)} के ${hiLabel} पहले से ही इसी दशक में हैं — टाइम-मशीन देखने के लिए दो अलग दशक चुनें।`;
+    } else if (cfg.id === 'cricket') {
+      const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
+      const econSign = deltas.econ_rate >= 0 ? '+' : '';
+      summary = `अगर ${hiName} का ${toHindiEra(sourceSide.era)} वाला दबदबा ${toHindiEra(targetEraId)} की टी20 स्कोरिंग में लाया जाए, तो उनका अनुमानित स्ट्राइक रेट ${projected.sr_per_100} (${srSign}${deltas.sr_per_100}) और इकोनॉमी ${projected.econ_rate} (${econSign}${deltas.econ_rate}) होगी।`;
+    } else {
+      const ptsSign = deltas.pts_per_100 >= 0 ? '+' : '';
+      const threeSign = deltas.three_pt_rate >= 0 ? '+' : '';
+      summary = `अगर ${hiName} का ${toHindiEra(sourceSide.era)} वाला दबदबा ${toHindiEra(targetEraId)} की तेज़ रफ्तार में लाया जाए, तो उनके अनुमानित पॉइंट्स ${projected.pts_per_100} प्रति 100 पोज़ेशन (${ptsSign}${deltas.pts_per_100}) और थ्री-पॉइंट रेट ${projected.three_pt_rate}% (${threeSign}${deltas.three_pt_rate}%) होगा।`;
+    }
+  } else if (sameEra) {
     summary = `${sourceSide.era} ${pluralizeArchetype(sourceSide.label)} are already in the ${targetEraId} baseline — pick two different decades to simulate a cross-era time jump.`;
   } else if (cfg.id === 'cricket') {
     const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
@@ -714,12 +996,58 @@ export function computeEraTranslation(sourceSide, targetEraId) {
   };
 }
 
-export function generateVoiceoverScript(duel, duration = 15) {
+export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang || 'en') {
   const { sideA, sideB, score, insight, sportConfig } = duel;
   const cfg = sportConfig || getSportConfig(duel.sportId || 'nba');
   const starA = sideA.headliner || sideA.exemplars[0];
   const starB = sideB.headliner || sideB.exemplars[0];
   const isSameArch = sideA.slug === sideB.slug;
+
+  if (lang === 'hi') {
+    const hiA = toHindiName(starA);
+    const hiB = toHindiName(starB);
+    const eraA = toHindiEra(sideA.era);
+    const eraB = toHindiEra(sideB.era);
+    const lblA = toHindiArchetype(sideA.slug, sideA.label);
+    const lblB = toHindiArchetype(sideB.slug, sideB.label);
+    const hiInsight = duel.lang === 'hi' ? insight : generateInsight(sideA, sideB, cfg.id, 'hi');
+
+    const leaderHi =
+      score.winsA > score.winsB
+        ? `${hiA} के ${eraA} वाले स्टाइल ने 6 में से ${score.winsA} स्किल्स अपने नाम किए`
+        : score.winsB > score.winsA
+          ? `${hiB} के ${eraB} वाले स्टाइल ने 6 में से ${score.winsB} स्किल्स अपने नाम किए`
+          : `${hiA} और ${hiB} के दौर छहों स्किल्स में बिल्कुल बराबरी पर रहे`;
+
+    let text = '';
+    if (duration >= 30) {
+      const hook = isSameArch
+        ? `${eraA} के ${hiA} बनाम ${eraB} के ${hiB} — आखिर ${lblA} का खेल कितना बदला है?`
+        : `${hiA} बनाम ${hiB} — जब ${eraA} का ${lblA}, ${eraB} के ${lblB} से भिड़े तो कौन जीतेगा?`;
+
+      const analysis = cfg.id === 'cricket'
+        ? `सिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों दौर के खिलाड़ियों को प्रति 100 बॉल पर बराबर किया और 6 मुख्य क्रिकेट स्किल्स में रैंक किया। रडार पर ${leaderHi}, जहाँ स्ट्राइक रेट ${sideA.metrics.sr_per_100} बनाम ${sideB.metrics.sr_per_100} और इकोनॉमी ${sideA.metrics.econ_rate} बनाम ${sideB.metrics.econ_rate} रही।`
+        : `सिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों दौर के खिलाड़ियों को प्रति 100 पोज़ेशन पर बराबर किया और 6 मुख्य स्किल्स में रैंक किया। रडार पर ${leaderHi}, जहाँ स्कोरिंग ${sideA.metrics.pts_per_100} बनाम ${sideB.metrics.pts_per_100} रही।`;
+
+      const ending = `और क्या आप जानते हैं? ${hiInsight} कमेंट में बताओ — आप किसे चुनोगे?`;
+      text = `${hook}\n\n${analysis}\n\n${ending}`;
+    } else {
+      const hook = isSameArch
+        ? `${hiA} बनाम ${hiB} — ${eraA} की टक्कर ${eraB} से।`
+        : `${hiA} बनाम ${hiB} — ${eraA} का ${lblA} बनाम ${eraB} का ${lblB}।`;
+
+      const analysis = cfg.id === 'cricket'
+        ? `प्रति 100 बॉल की 6 क्रिकेट स्किल्स में ${leaderHi}।`
+        : `पेस-एडजस्टेड 6 स्किल्स में ${leaderHi}।`;
+
+      const ending = `क्या आप जानते हैं? ${hiInsight} आप किसे चुनोगे?`;
+      text = `${hook} ${analysis} ${ending}`;
+    }
+
+    const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
+    const estimatedSeconds = Math.max(8, Math.round(wordCount / 2.45));
+    return { duration, lang: 'hi', text, wordCount, estimatedSeconds };
+  }
 
   const leader =
     score.winsA > score.winsB
@@ -727,6 +1055,8 @@ export function generateVoiceoverScript(duel, duration = 15) {
       : score.winsB > score.winsA
         ? `${sideB.shortName}'s ${sideB.era} blueprint takes ${score.winsB} of 6 skill categories`
         : `${sideA.shortName} and ${sideB.shortName}'s eras split the six-skill radar dead even`;
+
+  const enInsight = duel.lang === 'en' ? insight : generateInsight(sideA, sideB, cfg.id, 'en');
 
   let text = '';
   if (duration >= 30) {
@@ -738,7 +1068,7 @@ export function generateVoiceoverScript(duel, duration = 15) {
       ? `Instead of arguing over highlights, we normalized every player in both eras ${cfg.unitLabel} and ranked them across six core cricket skills. On the radar, ${leader}, with a ${sideA.metrics.sr_per_100} versus ${sideB.metrics.sr_per_100} strike rate and ${sideA.metrics.econ_rate} versus ${sideB.metrics.econ_rate} economy.`
       : `Instead of arguing over highlights, we adjusted every player in both eras ${cfg.unitLabel} and ranked them across six core skills. On the radar, ${leader}, scoring ${sideA.metrics.pts_per_100} versus ${sideB.metrics.pts_per_100} per hundred possessions.`;
 
-    const ending = `And did you know? ${insight} Drop who you're taking in the comments!`;
+    const ending = `And did you know? ${enInsight} Drop who you're taking in the comments!`;
     text = `${hook}\n\n${analysis}\n\n${ending}`;
   } else {
     const hook = isSameArch
@@ -748,13 +1078,13 @@ export function generateVoiceoverScript(duel, duration = 15) {
     const analysis = cfg.id === 'cricket'
       ? `Normalized per 100 balls across six skills, ${leader}.`
       : `Pace-adjusted across six skills, ${leader}.`;
-    const ending = `Did you know? ${insight} Who you got?`;
+    const ending = `Did you know? ${enInsight} Who you got?`;
     text = `${hook} ${analysis} ${ending}`;
   }
 
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
   const estimatedSeconds = Math.max(8, Math.round(wordCount / 2.55));
-  return { duration, text, wordCount, estimatedSeconds };
+  return { duration, lang: 'en', text, wordCount, estimatedSeconds };
 }
 
 function formatSrtTime(totalSeconds) {
@@ -777,7 +1107,7 @@ export function generateSrtFromScript(scriptText, totalDurationSec = 16) {
 
   for (const w of words) {
     cur.push(w);
-    const endsSentence = /[.?!—]$/.test(w);
+    const endsSentence = /[.?!—।]$/.test(w);
     if ((cur.length >= 6 && endsSentence) || cur.length >= 9) {
       chunks.push(cur.join(' '));
       cur = [];
