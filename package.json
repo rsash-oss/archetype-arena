@@ -1,0 +1,11 @@
+{
+  "name": "archetype-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bare-minimum MVP for Archetype Arena: Cross-Era NBA Player Archetype Duels & 1080x1350 IG Card Generator",
+  "scripts": {
+    "dev": "npx -y serve -l 3000 .",
+    "test": "node --test test/duelEngine.test.mjs"
+  }
+}

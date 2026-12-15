@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Archetype Arena — Cross-Era NBA Player Archetype Duels</title>
+  <meta name="description" content="Compare NBA player archetypes across eras with pace-adjusted percentiles, dual radar charts, and instant 1080x1350 Instagram duel cards." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <div class="brand-group">
+        <h1 class="brand-title">Archetype Arena</h1>
+        <p class="brand-sub">Cross-era NBA playstyle duels — pace-adjusted percentiles &amp; 1080×1350 shareable cards.</p>
+      </div>
+      <div class="sport-switch" role="tablist" aria-label="Sport">
+        <button type="button" class="sport-tab is-active" role="tab" aria-selected="true">NBA (v1)</button>
+        <button type="button" class="sport-tab" role="tab" aria-selected="false" disabled title="Scheduled for v1.1 after NBA archetype validation">
+          Cricket <span class="soon-tag">v1.1</span>
+        </button>
+      </div>
+    </header>
+
+    <nav id="preset-strip" class="preset-strip" aria-label="Featured archetype duels"></nav>
+
+    <section class="builder-panel" aria-label="Duel builder">
+      <div class="builder-grid">
+        <div class="side-picker">
+          <div class="side-picker-head">
+            <span class="side-label"><span class="side-dot is-a"></span>Archetype A</span>
+            <span id="cohort-a" class="cohort-badge"></span>
+          </div>
+          <select id="select-a" class="archetype-select" aria-label="Select Archetype A"></select>
+          <div id="eras-a" class="era-row" role="group" aria-label="Archetype A era"></div>
+          <div id="exemplars-a" class="exemplar-line"></div>
+        </div>
+
+        <div class="center-actions">
+          <button type="button" id="btn-swap" class="icon-btn" title="Swap Archetype A and B">⇄ Swap</button>
+          <button type="button" id="btn-random" class="icon-btn" title="Randomize matchup">↻ Random</button>
+        </div>
+
+        <div class="side-picker">
+          <div class="side-picker-head">
+            <span class="side-label"><span class="side-dot is-b"></span>Archetype B</span>
+            <span id="cohort-b" class="cohort-badge"></span>
+          </div>
+          <select id="select-b" class="archetype-select" aria-label="Select Archetype B"></select>
+          <div id="eras-b" class="era-row" role="group" aria-label="Archetype B era"></div>
+          <div id="exemplars-b" class="exemplar-line"></div>
+        </div>
+      </div>
+
+      <div class="filters-bar">
+        <div class="filter-group">
+          <span class="filter-caption">Split</span>
+          <div id="split-toggle" class="segmented">
+            <button type="button" class="seg-btn is-active" data-split="regular">Regular Season</button>
+            <button type="button" class="seg-btn" data-split="playoffs">Playoffs</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-caption">Cohort Tier</span>
+          <div id="tier-toggle" class="segmented">
+            <button type="button" class="seg-btn is-active" data-tier="p50">Median (50th)</button>
+            <button type="button" class="seg-btn" data-tier="p75">Star (75th)</button>
+            <button type="button" class="seg-btn" data-tier="p90">All-NBA (90th)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <main class="stage-grid">
+      <section class="panel-card" aria-label="Archetype comparison radar and metrics">
+        <div class="panel-header">
+          <h2 class="panel-title">Era-Adjusted Radar Profile</h2>
+          <span id="duel-score-label" class="panel-meta"></span>
+        </div>
+
+        <div class="radar-wrap">
+          <div id="radar-container" style="width:100%;display:flex;justify-content:center;"></div>
+          <div id="axis-inspector" class="axis-inspector" aria-live="polite"></div>
+        </div>
+
+        <div class="insight-box">
+          <div class="insight-kicker">Did You Know?</div>
+          <p id="insight-text" class="insight-text"></p>
+        </div>
+
+        <div class="metric-table-wrap">
+          <div class="metric-table-head">
+            <h3 class="panel-title" style="font-size:0.95rem;">Pace-Adjusted Breakdown</h3>
+            <div id="table-mode-toggle" class="segmented">
+              <button type="button" class="seg-btn is-active" data-mode="raw">Per-100</button>
+              <button type="button" class="seg-btn" data-mode="percentile">Percentile</button>
+              <button type="button" class="seg-btn" data-mode="zscore">Z-Score</button>
+            </div>
+          </div>
+          <table class="metric-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th id="col-head-a" class="num-col">Side A</th>
+                <th>Era Rank</th>
+                <th id="col-head-b" class="num-col">Side B</th>
+              </tr>
+            </thead>
+            <tbody id="metric-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside class="panel-card ig-preview-wrap" aria-label="Instagram portrait duel card export">
+        <div class="panel-header" style="margin-bottom:0;">
+          <h2 class="panel-title">Instagram Card (1080×1350)</h2>
+          <span class="panel-meta">4:5 PNG</span>
+        </div>
+
+        <div class="ig-controls">
+          <div id="card-theme-toggle" class="segmented">
+            <button type="button" class="seg-btn is-active" data-theme="editorial">Paper</button>
+            <button type="button" class="seg-btn" data-theme="broadcast">Broadcast</button>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="watermark-check" checked />
+            Free watermark
+          </label>
+        </div>
+
+        <div class="canvas-frame">
+          <canvas id="ig-card-canvas" width="1080" height="1350"></canvas>
+        </div>
+
+        <div class="cta-stack">
+          <button type="button" id="btn-download-png" class="btn-primary">Download IG PNG (1080×1350)</button>
+          <button type="button" id="btn-copy-link" class="btn-secondary">Copy Deep Link</button>
+          <button type="button" id="btn-copy-json" class="btn-secondary">Copy Duel JSON</button>
+        </div>
+
+        <div id="toast-status" class="toast-status" role="status" aria-live="polite"></div>
+
+        <details class="schema-details">
+          <summary>Inspect Core Data Schema JSON</summary>
+          <pre id="schema-pre" class="schema-pre"></pre>
+        </details>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
