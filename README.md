@@ -2,14 +2,15 @@
 
 Cross-era NBA player archetype duels with pace-adjusted percentiles, interactive 6-axis dual radar charts, automated *"Did You Know?"* stat insights, and instant **1080×1350 Instagram-ready PNG** card export.
 
-## Features (v1 MVP)
+## Features
 
-- **12 Universal NBA Archetypes × 4 Eras (`1990s`–`2020s`)** — compare playstyles across decades (e.g., *'90s Two-Way Wing* vs *'20s Stretch Five*) or compare the same archetype across two eras (*Era Shift*).
-- **Pace & Era Normalization** — metrics normalized per 100 possessions, era-relative percentiles (`1–99`), and z-scores against each decade's league average.
-- **Filters** — Regular Season vs Playoffs split, plus Cohort Tier (`Median 50th`, `Star 75th`, `All-NBA 90th`).
-- **Interactive Dual Radar Chart** — hover or click any axis to inspect raw per-100 stats, percentiles, and z-scores.
-- **Instant 1080×1350 PNG Export** — client-side HTML5 Canvas renderer with *Paper* and *Broadcast* themes plus optional free-tier watermark.
-- **Deep Links & JSON Schema** — URL query parameters restore any exact duel; Core Data Schema JSON can be inspected or copied in one click.
+- **12 Universal NBA Archetypes × 4 Eras (`1990s`–`2020s`)** — compare playstyles across decades (e.g., *'90s Two-Way Wing* vs *'20s Stretch Five*) or track one archetype's evolution across eras.
+- **Find by Player Quick Search** — type any recognizable star or nickname (e.g., *Jordan*, *Jokic*, *Steph*, *Shaq*, *Luka*, *Rodman*) to auto-load their archetype and decade onto Side A or B.
+- **Pace & Era Normalization + Era Time-Machine** — per-100-possession metrics, era-relative percentiles (`1–99`), z-scores, and a cross-era Time-Machine projecting how one side translates to the other's decade.
+- **Plain-English Labels Mode** — one-click toggle that translates basketball abbreviations (`PTS/100`, `DRtg`, `3PA%`, `Z-Score`) into beginner-friendly labels across the UI and exports.
+- **Zero-Overflow PNG & 9:16 Reels Card Export** — instant client-side Canvas export in **4:5 IG Post (`1080×1350`)** or **9:16 Reels/Shorts (`1080×1920`)** with safe-zone padding and Paper/Broadcast themes.
+- **15–20s Animated Reel Video (`.webm`) + Voiceover Script & `.srt` Captions** — editable 15–20s / 30s spoken script (Hook → Analysis → *"Did You Know?"*), browser Voice Preview, downloadable `.txt` + `.srt` captions, and native browser `.webm` motion video recording.
+- **Deep Links & JSON Schema** — URL query parameters restore any duel; inspect or copy the Core Data Schema JSON in one click.
 
 ## Project Structure
 

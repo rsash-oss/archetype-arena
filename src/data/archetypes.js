@@ -10,17 +10,17 @@ export const ERAS = [
 ];
 
 export const METRIC_META = [
-  { key: 'pts_per_100', label: 'Scoring', short: 'PTS/100', unit: 'pts', decimals: 1, higherIsBetter: true, desc: 'Points scored per 100 possessions' },
-  { key: 'ast_per_100', label: 'Playmaking', short: 'AST/100', unit: 'ast', decimals: 1, higherIsBetter: true, desc: 'Assists per 100 possessions' },
-  { key: 'stl_per_100', label: 'Perimeter Disruption', short: 'STL/100', unit: 'stl', decimals: 1, higherIsBetter: true, desc: 'Steals per 100 possessions' },
-  { key: 'blk_per_100', label: 'Rim Protection', short: 'BLK/100', unit: 'blk', decimals: 1, higherIsBetter: true, desc: 'Blocks per 100 possessions' },
-  { key: 'three_pt_rate', label: 'Spacing Gravity', short: '3PA%', unit: '%', decimals: 1, higherIsBetter: true, desc: 'Share of field goal attempts from 3PT range' },
-  { key: 'drtg', label: 'Defense (DRtg)', short: 'DRtg', unit: '', decimals: 0, higherIsBetter: false, desc: 'Defensive rating (lower = stronger defense)' },
+  { key: 'pts_per_100', label: 'Scoring', short: 'PTS/100', plainShort: 'Scoring', plainLabel: 'Points (pace-adj.)', unit: 'pts', decimals: 1, higherIsBetter: true, desc: 'Points scored per 100 possessions', plainDesc: 'Points scored per 100 team turns with the ball (higher = bigger scorer)' },
+  { key: 'ast_per_100', label: 'Playmaking', short: 'AST/100', plainShort: 'Passing', plainLabel: 'Assists (pace-adj.)', unit: 'ast', decimals: 1, higherIsBetter: true, desc: 'Assists per 100 possessions', plainDesc: 'Passes leading directly to a teammate\'s basket (higher = better passer)' },
+  { key: 'stl_per_100', label: 'Perimeter Disruption', short: 'STL/100', plainShort: 'Steals', plainLabel: 'Ball Takeaways', unit: 'stl', decimals: 1, higherIsBetter: true, desc: 'Steals per 100 possessions', plainDesc: 'Taking the ball away from the opponent (higher = more disruptive defender)' },
+  { key: 'blk_per_100', label: 'Rim Protection', short: 'BLK/100', plainShort: 'Blocks', plainLabel: 'Shots Blocked', unit: 'blk', decimals: 1, higherIsBetter: true, desc: 'Blocks per 100 possessions', plainDesc: 'Swatting opponent shots near the basket (higher = stronger rim protector)' },
+  { key: 'three_pt_rate', label: 'Spacing Gravity', short: '3PA%', plainShort: '3-Pt Threat', plainLabel: 'Long-Range Shots', unit: '%', decimals: 1, higherIsBetter: true, desc: 'Share of field goal attempts from 3PT range', plainDesc: 'Percent of shots taken from the 3-point arc — stretches defenders out' },
+  { key: 'drtg', label: 'Defense (DRtg)', short: 'DRtg', plainShort: 'Defense ↓', plainLabel: 'Points Allowed ↓', unit: '', decimals: 0, higherIsBetter: false, desc: 'Defensive rating (lower = stronger defense)', plainDesc: 'Points the other team scores per 100 turns (LOWER is better; radar flips outward)' },
 ];
 
 export const EXTRA_METRICS = [
-  { key: 'ortg', label: 'Off. Rating', short: 'ORtg', unit: '', decimals: 0, higherIsBetter: true },
-  { key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', unit: 'reb', decimals: 1, higherIsBetter: true },
+  { key: 'ortg', label: 'Off. Rating', short: 'ORtg', plainShort: 'Offense', plainLabel: 'Team Off. Impact', unit: '', decimals: 0, higherIsBetter: true, plainDesc: 'Points scored per 100 turns when involved (higher = more efficient offense)' },
+  { key: 'reb_per_100', label: 'Rebounding', short: 'REB/100', plainShort: 'Rebounds', plainLabel: 'Missed Shots Grabbed', unit: 'reb', decimals: 1, higherIsBetter: true, plainDesc: 'Missed shots grabbed off the rim per 100 turns (higher = dominates boards)' },
 ];
 
 // Global league standard deviations across eras for pace-adjusted z-score computation
@@ -424,3 +424,24 @@ export const PRESET_DUELS = [
     tier: 'p50',
   },
 ];
+
+// Additional famous player aliases & nicknames mapped to their closest archetype + era
+export const PLAYER_ALIASES = [
+  { name: 'MJ (Michael Jordan)', aliases: ['mj', 'air jordan'], slug: 'two-way-wing', era: '1990s' },
+  { name: 'Shaq (Shaquille O\'Neal)', aliases: ['shaq'], slug: 'post-hub-big', era: '1990s' },
+  { name: 'Steph Curry', aliases: ['steph', 'chef curry'], slug: 'movement-shooter', era: '2010s' },
+  { name: 'Joker (Nikola Jokić)', aliases: ['joker', 'jokic'], slug: 'stretch-five', era: '2020s' },
+  { name: 'KAT (Karl-Anthony Towns)', aliases: ['kat'], slug: 'stretch-five', era: '2020s' },
+  { name: 'SGA (Shai Gilgeous-Alexander)', aliases: ['sga', 'shai'], slug: 'heliocentric-creator', era: '2020s' },
+  { name: 'Luka Dončić', aliases: ['luka', 'doncic'], slug: 'heliocentric-creator', era: '2020s' },
+  { name: 'CP3 (Chris Paul)', aliases: ['cp3'], slug: 'floor-general-pg', era: '2000s' },
+  { name: 'AI (Allen Iverson)', aliases: ['ai', 'the answer'], slug: 'heliocentric-creator', era: '2000s' },
+  { name: 'Kevin Durant', aliases: ['kd', 'durant'], slug: 'two-way-wing', era: '2010s' },
+  { name: 'Dirk Nowitzki', aliases: ['dirk'], slug: 'stretch-five', era: '2000s' },
+  { name: 'Victor Wembanyama', aliases: ['wemby', 'wembanyama'], slug: 'stretch-five', era: '2020s' },
+  { name: 'Jayson Tatum', aliases: ['tatum'], slug: 'two-way-wing', era: '2020s' },
+  { name: 'Ant (Anthony Edwards)', aliases: ['ant', 'ant-man'], slug: 'slashing-guard', era: '2020s' },
+  { name: 'Giannis Antetokounmpo', aliases: ['greek freak', 'giannis'], slug: 'point-forward', era: '2010s' },
+  { name: 'D-Wade (Dwyane Wade)', aliases: ['d-wade', 'dwade'], slug: 'slashing-guard', era: '2000s' },
+];
+

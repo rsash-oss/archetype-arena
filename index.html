@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Archetype Arena — Cross-Era NBA Player Archetype Duels</title>
-  <meta name="description" content="Compare NBA player archetypes across eras with pace-adjusted percentiles, dual radar charts, and instant 1080x1350 Instagram duel cards." />
+  <meta name="description" content="Compare NBA player archetypes across eras with pace-adjusted percentiles, dual radar charts, 15s Reel voiceover scripts, and 1080x1350 / 1080x1920 social exports." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -15,19 +15,41 @@
     <header class="site-header">
       <div class="brand-group">
         <h1 class="brand-title">Archetype Arena</h1>
-        <p class="brand-sub">Cross-era NBA playstyle duels — pace-adjusted percentiles &amp; 1080×1350 shareable cards.</p>
+        <p class="brand-sub">Cross-era NBA playstyle duels — pace-adjusted radar charts, 15s Reel scripts &amp; social exports.</p>
       </div>
-      <div class="sport-switch" role="tablist" aria-label="Sport">
-        <button type="button" class="sport-tab is-active" role="tab" aria-selected="true">NBA (v1)</button>
-        <button type="button" class="sport-tab" role="tab" aria-selected="false" disabled title="Scheduled for v1.1 after NBA archetype validation">
-          Cricket <span class="soon-tag">v1.1</span>
-        </button>
+      <div class="header-right">
+        <label class="plain-toggle-pill" title="Replace basketball stat abbreviations with plain-English labels">
+          <input type="checkbox" id="plain-english-check" />
+          <span>Plain-English Labels</span>
+        </label>
+        <div class="sport-switch" role="tablist" aria-label="Sport">
+          <button type="button" class="sport-tab is-active" role="tab" aria-selected="true">NBA (v1)</button>
+          <button type="button" class="sport-tab" role="tab" aria-selected="false" disabled title="Scheduled for v1.1 after NBA archetype validation">
+            Cricket <span class="soon-tag">v1.1</span>
+          </button>
+        </div>
       </div>
     </header>
 
     <nav id="preset-strip" class="preset-strip" aria-label="Featured archetype duels"></nav>
 
     <section class="builder-panel" aria-label="Duel builder">
+      <!-- Quick Player Name Lookup (#4) -->
+      <div class="player-search-wrap">
+        <div class="player-search-row">
+          <span class="search-kicker">Find by Player</span>
+          <input
+            type="search"
+            id="player-search"
+            class="player-search-input"
+            placeholder="Type a player (e.g., Jordan, Jokic, Steph, Shaq, Luka, Rodman)…"
+            autocomplete="off"
+            aria-label="Search NBA player to load their archetype and era"
+          />
+        </div>
+        <div id="player-search-results" class="player-search-results" hidden></div>
+      </div>
+
       <div class="builder-grid">
         <div class="side-picker">
           <div class="side-picker-head">
@@ -76,9 +98,9 @@
     </section>
 
     <main class="stage-grid">
-      <section class="panel-card" aria-label="Archetype comparison radar and metrics">
+      <section class="panel-card" aria-label="Archetype comparison radar, metrics, and era time-machine">
         <div class="panel-header">
-          <h2 class="panel-title">Era-Adjusted Radar Profile</h2>
+          <h2 id="radar-heading" class="panel-title">Era-Adjusted Radar Profile</h2>
           <span id="duel-score-label" class="panel-meta"></span>
         </div>
 
@@ -94,7 +116,7 @@
 
         <div class="metric-table-wrap">
           <div class="metric-table-head">
-            <h3 class="panel-title" style="font-size:0.95rem;">Pace-Adjusted Breakdown</h3>
+            <h3 id="table-heading" class="panel-title" style="font-size:0.95rem;">Pace-Adjusted Breakdown</h3>
             <div id="table-mode-toggle" class="segmented">
               <button type="button" class="seg-btn is-active" data-mode="raw">Per-100</button>
               <button type="button" class="seg-btn" data-mode="percentile">Percentile</button>
@@ -113,22 +135,42 @@
             <tbody id="metric-table-body"></tbody>
           </table>
         </div>
+
+        <!-- Era Time-Machine Simulator (#5) -->
+        <div class="timemachine-box" aria-label="Era Time-Machine projection">
+          <div class="timemachine-head">
+            <div>
+              <div class="timemachine-kicker">Era Time-Machine</div>
+              <h3 class="panel-title" style="font-size:0.95rem;">What if they played in the other decade?</h3>
+            </div>
+            <div id="tm-dir-toggle" class="segmented">
+              <button type="button" class="seg-btn is-active" data-dir="a-to-b">A → B's Era</button>
+              <button type="button" class="seg-btn" data-dir="b-to-a">B → A's Era</button>
+            </div>
+          </div>
+          <p id="tm-summary" class="tm-summary"></p>
+          <div id="tm-grid" class="tm-grid"></div>
+        </div>
       </section>
 
-      <aside class="panel-card ig-preview-wrap" aria-label="Instagram portrait duel card export">
+      <aside class="panel-card ig-preview-wrap" aria-label="Social graphic, Reel video, and voiceover script export">
         <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title">Instagram Card (1080×1350)</h2>
-          <span class="panel-meta">4:5 PNG</span>
+          <h2 id="export-heading" class="panel-title">Instagram Card (1080×1350)</h2>
+          <span id="export-ratio-badge" class="panel-meta">4:5 PNG</span>
         </div>
 
         <div class="ig-controls">
+          <div id="card-format-toggle" class="segmented" title="Choose Instagram Post (4:5) or Reels/Shorts (9:16 safe-zone)">
+            <button type="button" class="seg-btn is-active" data-format="post">4:5 Post</button>
+            <button type="button" class="seg-btn" data-format="reel">9:16 Reel</button>
+          </div>
           <div id="card-theme-toggle" class="segmented">
             <button type="button" class="seg-btn is-active" data-theme="editorial">Paper</button>
             <button type="button" class="seg-btn" data-theme="broadcast">Broadcast</button>
           </div>
           <label class="checkbox-label">
             <input type="checkbox" id="watermark-check" checked />
-            Free watermark
+            Watermark
           </label>
         </div>
 
@@ -137,12 +179,43 @@
         </div>
 
         <div class="cta-stack">
-          <button type="button" id="btn-download-png" class="btn-primary">Download IG PNG (1080×1350)</button>
+          <button type="button" id="btn-download-bundle" class="btn-primary">Download PNG + 15s Script</button>
+          <button type="button" id="btn-download-png" class="btn-secondary">PNG Only</button>
+          <button type="button" id="btn-preview-anim" class="btn-secondary">▶ Preview Motion</button>
+          <button type="button" id="btn-export-video" class="btn-video">● Export 15s Reel Video (.webm)</button>
           <button type="button" id="btn-copy-link" class="btn-secondary">Copy Deep Link</button>
           <button type="button" id="btn-copy-json" class="btn-secondary">Copy Duel JSON</button>
         </div>
 
         <div id="toast-status" class="toast-status" role="status" aria-live="polite"></div>
+
+        <!-- 15-20s / 30s Voiceover Script & SRT Captions Studio -->
+        <section class="script-studio" aria-label="Reel voiceover script and captions">
+          <div class="script-head">
+            <div>
+              <div class="script-kicker">Audio / Reel Voiceover Script</div>
+              <span id="script-meta" class="script-meta"></span>
+            </div>
+            <div id="script-dur-toggle" class="segmented">
+              <button type="button" class="seg-btn is-active" data-dur="15">15–20s</button>
+              <button type="button" class="seg-btn" data-dur="30">30s</button>
+            </div>
+          </div>
+
+          <textarea
+            id="script-textarea"
+            class="script-textarea"
+            rows="5"
+            aria-label="Editable voiceover script"
+          ></textarea>
+
+          <div class="script-actions">
+            <button type="button" id="btn-voice-preview" class="btn-secondary">🔊 Voice Preview</button>
+            <button type="button" id="btn-copy-script" class="btn-secondary">Copy Text</button>
+            <button type="button" id="btn-download-txt" class="btn-secondary">Download .txt</button>
+            <button type="button" id="btn-download-srt" class="btn-secondary">Download .srt</button>
+          </div>
+        </section>
 
         <details class="schema-details">
           <summary>Inspect Core Data Schema JSON</summary>

@@ -6,6 +6,7 @@ export function renderRadarSvg(duel, options = {}) {
     colorA = '#C84B24',
     colorB = '#0F6B75',
     activeAxisKey = null,
+    plainEnglish = false,
   } = options;
 
   const cx = size / 2;
@@ -57,12 +58,14 @@ export function renderRadarSvg(duel, options = {}) {
             : 'end';
       const dy = labelPos.y < cy - 20 ? -2 : labelPos.y > cy + 20 ? 10 : 4;
       const isActive = activeAxisKey === axis.key;
+      const primaryLbl = plainEnglish ? (axis.plainShort || axis.short) : axis.short;
+      const subLbl = plainEnglish ? (axis.plainLabel || axis.label) : axis.label;
 
       return `
         <line x1="${cx}" y1="${cy}" x2="${end.x.toFixed(1)}" y2="${end.y.toFixed(1)}" class="radar-spoke ${isActive ? 'is-active' : ''}" />
-        <g class="radar-axis-trigger ${isActive ? 'is-active' : ''}" data-axis="${axis.key}" role="button" tabindex="0" aria-label="Inspect ${axis.label}">
-          <text x="${labelPos.x.toFixed(1)}" y="${(labelPos.y + dy).toFixed(1)}" text-anchor="${anchor}" class="radar-axis-label">${axis.short}</text>
-          <text x="${labelPos.x.toFixed(1)}" y="${(labelPos.y + dy + 13).toFixed(1)}" text-anchor="${anchor}" class="radar-axis-sub">${axis.label}</text>
+        <g class="radar-axis-trigger ${isActive ? 'is-active' : ''}" data-axis="${axis.key}" role="button" tabindex="0" aria-label="Inspect ${subLbl}">
+          <text x="${labelPos.x.toFixed(1)}" y="${(labelPos.y + dy).toFixed(1)}" text-anchor="${anchor}" class="radar-axis-label">${primaryLbl}</text>
+          <text x="${labelPos.x.toFixed(1)}" y="${(labelPos.y + dy + 13).toFixed(1)}" text-anchor="${anchor}" class="radar-axis-sub">${subLbl}</text>
         </g>
       `;
     })

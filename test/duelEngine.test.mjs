@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARCHETYPES, ERAS } from '../src/data/archetypes.js';
-import { buildDuel, parseDuelFromQuery } from '../src/engine/duelEngine.js';
+import {
+  buildDuel,
+  parseDuelFromQuery,
+  searchPlayers,
+  computeEraTranslation,
+  generateVoiceoverScript,
+  generateSrtFromScript,
+} from '../src/engine/duelEngine.js';
+import { wrapTextBounded } from '../src/render/cardCanvas.js';
 
 test('dataset includes 12 NBA archetypes across all 4 eras', () => {
   assert.equal(ARCHETYPES.length, 12);
@@ -64,4 +72,73 @@ test('parseDuelFromQuery validates and falls back cleanly', () => {
   assert.equal(parsed.b, 'stretch-five');
   assert.equal(parsed.split, 'playoffs');
   assert.equal(parsed.tier, 'p75');
+});
+
+test('player quick-search handles accents, nicknames, and exact names', () => {
+  const jokic = searchPlayers('Jokic');
+  assert.ok(jokic.length > 0);
+  assert.equal(jokic[0].slug, 'stretch-five');
+  assert.equal(jokic[0].era, '2020s');
+
+  const mj = searchPlayers('MJ');
+  assert.ok(mj.some((m) => m.slug === 'two-way-wing' && m.era === '1990s'));
+
+  const rodman = searchPlayers('Rodman');
+  assert.ok(rodman.some((m) => m.slug === 'switchable-four' && m.era === '1990s'));
+
+  assert.equal(searchPlayers('').length, 0);
+});
+
+test('Era Time-Machine projects cross-era pace & spacing shifts', () => {
+  const duel = buildDuel({ a: 'two-way-wing', eraA: '1990s', b: 'stretch-five', eraB: '2020s' });
+  const translated = computeEraTranslation(duel.sideA, '2020s');
+  assert.equal(translated.sameEra, false);
+  assert.ok(translated.projected.three_pt_rate > duel.sideA.metrics.three_pt_rate);
+  assert.ok(translated.projected.pts_per_100 > duel.sideA.metrics.pts_per_100);
+  assert.match(translated.summary, /2020s pace & spacing/);
+
+  const same = computeEraTranslation(duel.sideA, '1990s');
+  assert.equal(same.sameEra, true);
+});
+
+test('voiceover script generator covers hook, analysis, and Did You Know punchline', () => {
+  const duel = buildDuel({ a: 'two-way-wing', eraA: '1990s', b: 'stretch-five', eraB: '2020s' });
+  const vo15 = generateVoiceoverScript(duel, 15);
+  assert.ok(vo15.wordCount >= 35 && vo15.wordCount <= 68, `Unexpected 15s word count: ${vo15.wordCount}`);
+  assert.match(vo15.text, /Michael Jordan/);
+  assert.match(vo15.text, /Nikola Jokić/);
+  assert.match(vo15.text, /Did you know\?/i);
+  assert.ok(vo15.text.includes(duel.insight));
+
+  const vo30 = generateVoiceoverScript(duel, 30);
+  assert.ok(vo30.wordCount > vo15.wordCount);
+  assert.ok(vo30.text.includes(duel.insight));
+});
+
+test('SRT caption generator outputs valid timed blocks', () => {
+  const duel = buildDuel({ a: 'two-way-wing', eraA: '1990s', b: 'stretch-five', eraB: '2020s' });
+  const vo15 = generateVoiceoverScript(duel, 15);
+  const srt = generateSrtFromScript(vo15.text, 16);
+  assert.match(srt, /^1\n00:00:00,000 --> 00:00:\d{2},\d{3}\n/);
+  assert.match(srt, /\n2\n00:00:/);
+});
+
+test('wrapTextBounded keeps all 48 cohort exemplar lists within card column bounds', () => {
+  // Approximate 19px sans-serif width (~10.5px per char)
+  const fakeCtx = { measureText: (s) => ({ width: s.length * 10.5 }) };
+  const maxWidth = 374; // Hero column safe inner width in cardCanvas.js
+
+  for (const arch of ARCHETYPES) {
+    for (const era of ERAS) {
+      const text = arch.eras[era.id].exemplars.slice(0, 3).join(' · ');
+      const lines = wrapTextBounded(fakeCtx, text, maxWidth, 2);
+      assert.ok(lines.length <= 2, `Too many lines for ${arch.slug} ${era.id}`);
+      for (const ln of lines) {
+        assert.ok(
+          fakeCtx.measureText(ln).width <= maxWidth,
+          `Line overflowed (${ln}) for ${arch.slug} ${era.id}`
+        );
+      }
+    }
+  }
 });

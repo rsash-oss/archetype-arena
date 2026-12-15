@@ -5,6 +5,7 @@ import {
   LEAGUE_STD,
   METRIC_META,
   EXTRA_METRICS,
+  PLAYER_ALIASES,
 } from '../data/archetypes.js';
 
 const ALL_METRICS = [...METRIC_META, ...EXTRA_METRICS];
@@ -318,3 +319,202 @@ export function parseDuelFromQuery(searchString) {
 
   return { a, eraA, b, eraB, split, tier };
 }
+
+// Normalize diacritics/case for accent-insensitive player lookup (e.g. "Jokic" -> "Jokić")
+function normalizeSearch(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const PLAYER_INDEX = (() => {
+  const seen = new Set();
+  const list = [];
+
+  for (const arch of ARCHETYPES) {
+    for (const era of ERAS) {
+      const e = arch.eras[era.id];
+      if (!e) continue;
+      for (const player of e.exemplars) {
+        const key = `${normalizeSearch(player)}|${arch.slug}|${era.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({
+          player,
+          slug: arch.slug,
+          label: arch.label,
+          era: era.id,
+          eraShort: era.short,
+          searchTokens: normalizeSearch(`${player} ${arch.label} ${era.id}`),
+        });
+      }
+    }
+  }
+
+  for (const entry of PLAYER_ALIASES) {
+    const arch = getArchetype(entry.slug);
+    const era = getEra(entry.era);
+    const key = `${normalizeSearch(entry.name)}|${arch.slug}|${era.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({
+      player: entry.name,
+      slug: arch.slug,
+      label: arch.label,
+      era: era.id,
+      eraShort: era.short,
+      searchTokens: normalizeSearch(`${entry.name} ${entry.aliases.join(' ')} ${arch.label} ${era.id}`),
+    });
+  }
+
+  return list;
+})();
+
+export function searchPlayers(query, limit = 6) {
+  const q = normalizeSearch(query);
+  if (!q) return [];
+  const matches = PLAYER_INDEX.filter((item) => item.searchTokens.includes(q));
+  // Prefer direct starts-with matches on player name first
+  matches.sort((a, b) => {
+    const aStarts = normalizeSearch(a.player).startsWith(q) ? 0 : 1;
+    const bStarts = normalizeSearch(b.player).startsWith(q) ? 0 : 1;
+    return aStarts - bStarts;
+  });
+  return matches.slice(0, limit);
+}
+
+// Era Time-Machine: translate sourceSide's z-score dominance into targetEraId's league environment
+export function computeEraTranslation(sourceSide, targetEraId) {
+  const targetBaseline = ERA_BASELINES[targetEraId] || ERA_BASELINES['2020s'];
+  const keys = ['pts_per_100', 'three_pt_rate', 'ortg', 'drtg', 'stl_per_100', 'ast_per_100'];
+  const projected = {};
+  const deltas = {};
+
+  for (const key of keys) {
+    const meta = ALL_METRICS.find((m) => m.key === key);
+    const z = sourceSide.zScores[key] ?? 0;
+    const rawZ = meta && !meta.higherIsBetter ? -z : z;
+    let val = targetBaseline[key] + rawZ * LEAGUE_STD[key];
+    if (key === 'three_pt_rate') val = Math.max(0.5, Math.min(72, val));
+    if (key === 'stl_per_100' || key === 'ast_per_100' || key === 'pts_per_100') val = Math.max(0.2, val);
+
+    const decimals = key === 'ortg' || key === 'drtg' ? 0 : 1;
+    projected[key] = roundTo(val, decimals);
+    deltas[key] = roundTo(projected[key] - sourceSide.metrics[key], decimals);
+  }
+
+  const sameEra = sourceSide.era === targetEraId;
+  const ptsSign = deltas.pts_per_100 >= 0 ? '+' : '';
+  const threeSign = deltas.three_pt_rate >= 0 ? '+' : '';
+  const summary = sameEra
+    ? `${sourceSide.era} ${pluralizeArchetype(sourceSide.label)} are already in the ${targetEraId} baseline — pick two different decades to simulate a cross-era time jump.`
+    : `Drop a ${sourceSide.era} ${sourceSide.label}'s era dominance into ${targetEraId} pace & spacing and they project to ${projected.pts_per_100} PTS/100 (${ptsSign}${deltas.pts_per_100}) on ${projected.three_pt_rate}% 3PA rate (${threeSign}${deltas.three_pt_rate}%).`;
+
+  return {
+    sourceEra: sourceSide.era,
+    sourceLabel: sourceSide.label,
+    targetEra: targetEraId,
+    sameEra,
+    projected,
+    deltas,
+    summary,
+  };
+}
+
+// Generate spoken-word Reel / Shorts voiceover script (15-20s or 30s)
+// Covers: 1) Hook/Idea, 2) What the pace-adjusted analysis reveals, 3) "Did You Know?" punchline at the end
+export function generateVoiceoverScript(duel, duration = 15) {
+  const { sideA, sideB, score, insight } = duel;
+  const starA = sideA.exemplars[0];
+  const starB = sideB.exemplars[0];
+  const isSameArch = sideA.slug === sideB.slug;
+
+  const leader =
+    score.winsA > score.winsB
+      ? `${sideA.era} ${pluralizeArchetype(sideA.label)} take ${score.winsA} of 6 radar categories`
+      : score.winsB > score.winsA
+        ? `${sideB.era} ${pluralizeArchetype(sideB.label)} take ${score.winsB} of 6 radar categories`
+        : `both archetypes split the 6-category radar evenly`;
+
+  let text = '';
+
+  if (duration >= 30) {
+    const hook = isSameArch
+      ? `How much did the ${sideA.label} really evolve from the ${sideA.era} to the ${sideB.era}? Think ${starA} versus ${starB}.`
+      : `What happens if a ${sideA.era} ${sideA.label} like ${starA} faces a ${sideB.era} ${sideB.label} like ${starB}?`;
+
+    const analysis = `Instead of arguing over one highlight clip, Archetype Arena adjusts every player cohort to 100 possessions and ranks them against their own era across six core skills. On the radar, ${leader}, with ${sideA.metrics.pts_per_100} versus ${sideB.metrics.pts_per_100} points per 100 and ${sideA.metrics.drtg} versus ${sideB.metrics.drtg} defensive rating.`;
+
+    const ending = `And here is the wild part — did you know? ${insight} Who are you taking in a seven-game series?`;
+    text = `${hook}\n\n${analysis}\n\n${ending}`;
+  } else {
+    const hook = isSameArch
+      ? `${sideA.era} versus ${sideB.era} ${sideA.label} — ${starA} against ${starB}.`
+      : `What if a ${sideA.era} ${sideA.label} like ${starA} faced a ${sideB.era} ${sideB.label} like ${starB}?`;
+
+    const analysis = `We pace-adjusted both eras per 100 possessions across six skills, and ${leader}.`;
+    const ending = `Did you know? ${insight} Who are you taking?`;
+    text = `${hook} ${analysis} ${ending}`;
+  }
+
+  const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
+  // Natural energetic Reel narration ~155 words/minute (~2.58 words/sec)
+  const estimatedSeconds = Math.max(8, Math.round(wordCount / 2.55));
+
+  return {
+    duration,
+    text,
+    wordCount,
+    estimatedSeconds,
+  };
+}
+
+function formatSrtTime(totalSeconds) {
+  const msTotal = Math.max(0, Math.round(totalSeconds * 1000));
+  const hrs = Math.floor(msTotal / 3600000);
+  const mins = Math.floor((msTotal % 3600000) / 60000);
+  const secs = Math.floor((msTotal % 60000) / 1000);
+  const ms = msTotal % 1000;
+  const pad = (n, len = 2) => String(n).padStart(len, '0');
+  return `${pad(hrs)}:${pad(mins)}:${pad(secs)},${pad(ms, 3)}`;
+}
+
+// Convert any voiceover script into punchy 2-3.5s timed .srt caption chunks
+export function generateSrtFromScript(scriptText, totalDurationSec = 16) {
+  const clean = String(scriptText || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+
+  const words = clean.split(' ');
+  const chunks = [];
+  let cur = [];
+
+  for (const w of words) {
+    cur.push(w);
+    const endsSentence = /[.?!—]$/.test(w);
+    if ((cur.length >= 6 && endsSentence) || cur.length >= 9) {
+      chunks.push(cur.join(' '));
+      cur = [];
+    }
+  }
+  if (cur.length) chunks.push(cur.join(' '));
+
+  const totalWords = Math.max(1, words.length);
+  const safeDuration = Math.max(6, Number(totalDurationSec) || 16);
+  let cursor = 0;
+
+  return chunks
+    .map((chunk, idx) => {
+      const chunkWords = chunk.split(' ').length;
+      const slice = idx === chunks.length - 1
+        ? Math.max(0.8, safeDuration - cursor)
+        : (chunkWords / totalWords) * safeDuration;
+      const start = cursor;
+      const end = Math.min(safeDuration, cursor + slice);
+      cursor = end;
+      return `${idx + 1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${chunk}`;
+    })
+    .join('\n\n') + '\n';
+}
+
