@@ -1,11 +1,29 @@
 {
   "name": "archetype-arena",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Bare-minimum MVP for Archetype Arena: Cross-Era NBA Player Archetype Duels & 1080x1350 IG Card Generator",
+  "description": "Archetype Arena — Cross-Era Cricket & NBA Player Duel Engine, Analytics Radar & Broadcast Reels Studio (React + TypeScript + Vite, Mobile-Ready Core)",
   "scripts": {
-    "dev": "npx -y serve -l 3000 .",
-    "test": "node --test test/duelEngine.test.mjs"
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3"
   }
 }

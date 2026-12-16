@@ -1,66 +1,69 @@
-# Archetype Arena
+# Archetype Arena (v2.0)
 
-Cross-era **Cricket & NBA** player archetype duels with era-normalized percentiles, interactive 6-axis dual radar charts, automated *"Did You Know?"* insights, **Free in-browser Kokoro-82M Neural AI voiceovers**, and instant **9:16 MP4 Reels / PNG** broadcast card exports.
+**Cross-Era Cricket & NBA Player Duel Engine, Analytics Radar & 9:16 Reels Studio** — built with **React 19 + TypeScript + Vite 6** and a platform-agnostic `src/core/` engine designed for future **Expo / React Native** mobile reuse, multi-sport expansion, and **Admin vs. Viewer** user login.
 
-## Features
+Live Demo: **https://rsash-oss.github.io/archetype-arena/**
 
-- **Multi-Sport Switcher: Cricket (default) & NBA** — switch instantaneously between **12 Cricket archetypes × 4 eras (`1990s`–`2020s`)** (normalized per 100 balls) and **12 NBA archetypes × 4 eras** (normalized per 100 possessions).
-- **Player-First Face-Offs & Quick Search** — pit legends against 2025–26 stars (*Sachin vs. Bumrah*, *Kohli vs. SKY*, *Abhishek vs. Sehwag*, *MJ vs. Wemby*, *Kobe vs. Ant*, *Steph vs. Shai*) via instant presets, clickable headliner chips, or nickname search (*Boom*, *SKY*, *King Kohli*, *Wemby*, *Ant*, *SGA*).
-- **Era Normalization + Era Time-Machine** — era-relative percentiles (`1–99`), z-scores, 2K-style `OVR` ratings, and a cross-era Time-Machine projecting how one era's star translates to another decade's scoring environment.
-- **Plain-English Labels Mode (Default ON)** — translates stat abbreviations (`SR`, `ECON`, `BDRY%`, `PTS/100`, `DRtg`, `3PA%`) into beginner-friendly labels across the UI and card exports.
-- **Zero-Overflow Broadcast Dark 9:16 Reels & 4:5 Post Cards** — instant client-side Canvas export in **9:16 Reels/Shorts (`1080×1920`, default)** or **4:5 IG Post (`1080×1350`)** with monogram crests, visual comparison bars, and kinetic captions.
-- **Audio & MP4 Reel Studio** — editable 15–20s / 30s spoken script + `.srt` captions, **Free in-browser Kokoro-82M Neural AI Voice** (zero API key), optional Cloud BYOK (ElevenLabs Flash v2.5 / OpenAI TTS), Upload MP3/WAV, Mic Record, procedural Reel SFX Beat, and native H.264+AAC **MP4** export.
-- **Deep Links & JSON Schema** — URL query parameters (`?sport=cricket&...`) restore any duel; inspect or copy the Core Data Schema JSON in one click.
+---
 
-## Project Structure
+## Key Capabilities
+
+- **182 Individual Players (91 Cricket + 91 NBA) with Player-Specific Stats**: Compare any two stars directly — even within the same archetype (e.g. **MS Dhoni vs. Rishabh Pant**, **Michael Jordan vs. Kawhi Leonard**) — each with their own authentic era-normalized stats, OVR rating, radar polygon, and Era Time-Machine projection.
+- **Role-Adaptive Cricket 6-Skill Engine**: Automatically switches all 6 radar axes, card tiles, Time-Machine, insights, and scripts based on player roles:
+  - `BATTING DUEL` (Batter/Keeper/All-Rounder vs. Batter)
+  - `BOWLING DUEL` (Bowler/All-Rounder vs. Bowler)
+  - `KEEPER DUEL` (Keeper vs. Keeper — 3 Batting + 3 Wicketkeeping skills)
+  - `ALL-ROUND DUEL` (All-Rounder vs. All-Rounder — Batting + Bowling)
+  - `BAT vs BALL CLASH` (Batter/Keeper vs. Bowler — 6 Phase & Impact Battle skills)
+- **Admin vs. Viewer RBAC (Ready for Future Login)**:
+  - **Admin** (default locally via `VITE_DEFAULT_ROLE=admin`): Full access to Stats Explorer + Broadcast Reels Studio (9:16 & 4:5 PNG/MP4 exports, Script/SRT/JSON, Voice Studio, Music Mixer).
+  - **Viewer** (previewable in header): Full interactive stats, radar, Era Time-Machine, and deep-link sharing — Creator Studio downloads cleanly gated off.
+- **Verified Voice Studio (Hindi & English · Non-Blocking Web Worker)**:
+  - Free local browser AI voices running in a background Web Worker (zero UI freeze): **Meta MMS-TTS Hindi q8 (~36 MB)**, **Meta MMS-TTS English q8 (~36 MB)**, and **Kokoro-82M Studio English**.
+  - All installed free system/Microsoft/Google/Apple browser voices grouped with **5 Delivery Style presets**.
+  - Optional BYOK Cloud Studio (**ElevenLabs Flash v2.5** / **OpenAI TTS**), plus **Upload MP3/WAV** & **Mic Record**.
+- **Pro 6-Track Royalty-Free Background Music Mixer**: Choose from **Desi Trap · Cricket Hype**, **Stadium Anthem**, **Phonk Drift**, **Lo-Fi Analytics**, **Cinematic Knockout**, **No Music**, or **Upload Custom MP3/WAV** with volume control, live preview, and automatic ducking under narration.
+
+---
+
+## Architecture (Web + Future Mobile Ready)
 
 ```text
-archetype-arena/
-├── index.html                    # Main app shell (Cricket + NBA tabs)
-├── styles.css                    # Broadcast & editorial sports design system
-├── package.json                  # Dev server & unit test scripts
-├── README.md                     # Project documentation
-├── src/
-│   ├── app.js                    # Multi-sport UI state, event handlers, deep-link sync, export studio
-│   ├── data/
-│   │   ├── cricketArchetypes.js  # 12 Cricket archetypes x 4 eras dataset, presets & aliases
-│   │   └── archetypes.js         # 12 NBA archetypes x 4 eras dataset, presets & aliases
-│   ├── engine/
-│   │   ├── duelEngine.js         # Multi-sport percentile/z-score math, Time-Machine, insight & script engine
-│   │   └── speechEngine.js       # Cricket/NBA phonetic normalizer, Free Kokoro-82M & Cloud TTS
-│   └── render/
-│       ├── radarSvg.js           # Zero-dependency 6-axis SVG dual radar chart
-│       └── cardCanvas.js         # 9:16 & 4:5 Broadcast card renderer + MP4 audio-muxed Reel recorder
-└── test/
-    └── duelEngine.test.mjs       # Zero-dependency Node unit tests (Cricket + NBA)
+src/
+├── config/appConfig.ts        # Typed VITE_* environment variables
+├── core/                      # 100% pure TypeScript (ZERO DOM imports — shareable with Expo / React Native!)
+│   ├── types.ts               # Domain types (Player, SportPlugin, Duel, RBAC)
+│   ├── auth/permissions.ts    # Admin vs. Viewer RBAC matrix
+│   ├── sports/                # Sport Plugin Architecture (add Football/Tennis/F1 in one file)
+│   │   ├── cricketData.ts     # 84 Cricket stars & legends + 5 role comparison modes
+│   │   ├── nbaData.ts         # 84 NBA stars & legends
+│   │   └── registry.ts        # Multi-sport plugin registry
+│   ├── engine/                # Duel engine, Era Time-Machine, Hindi/EN insights, scripts, SRT
+│   └── audio/                 # Voice & music catalogs
+└── web/                       # React web UI, Canvas MP4/PNG studio, Web Audio music & TTS engines
+    ├── context/AuthContext.tsx # Drop-in ready for Supabase / Clerk / Firebase Auth
+    ├── audio/                 # Verified browser TTS & 6-track Web Audio synthesizer
+    ├── render/cardCanvas.ts   # 1080×1920 & 1080×1350 broadcast canvas & MP4 muxer
+    ├── components/            # Header, PlayerSelector, RadarChart, StatsPanel, BroadcastStudio
+    └── styles/designSystem.css
 ```
 
-## Run Locally
+---
 
-No build step or npm install is required — the app uses standard HTML, CSS, and browser ES Modules.
+## Local Development
 
 ```bash
-# Serve locally on http://localhost:3000
-npm run dev
-
-# Or use Python's built-in static server
-python3 -m http.server 3000
+cp .env.example .env.local   # Optional: customize VITE_DEFAULT_ROLE, VITE_DEFAULT_SPORT, etc.
+npm install
+npm run dev                  # Starts Vite dev server at http://localhost:5173
 ```
 
-## Run Tests
+## Verification & Production Build
 
 ```bash
-npm test
+npm test                     # Run Vitest suite
+npm run typecheck            # Strict TypeScript check
+npm run build                # Build static production bundle into dist/
 ```
 
-## Deployment
-
-Because the app is 100% static (HTML + CSS + ES Modules), it deploys for free with zero build configuration on:
-- **GitHub Pages** (`https://rsash-oss.github.io/archetype-arena/`)
-- **Vercel**
-- **Netlify**
-- **Cloudflare Pages**
-
-## Roadmap
-
-- **v1.2**: Automated `nba_api` / ESPNcricinfo clustering refresh pipeline + server-rendered Open Graph PNG cards via Next.js / Supabase Edge Functions.
+GitHub Pages automatically builds and deploys `dist/` on every push to `main` via `.github/workflows/deploy.yml`.
