@@ -10,8 +10,10 @@ import {
 import {
   getLocalVoicesForLang,
   ELEVENLABS_VOICES,
+  VOICE_DELIVERY_PRESETS,
+  getDeliveryPreset,
   toSpokenText,
-  rankBrowserVoices,
+  groupBrowserVoices,
   generateFreeNeuralVoice,
   generateStudioAudio,
 } from './engine/speechEngine.js';
@@ -83,6 +85,7 @@ const els = {
   tierToggle: $('tier-toggle'),
   tableModeToggle: $('table-mode-toggle'),
   radarHeading: $('radar-heading'),
+  modeBadge: $('mode-badge'),
   tableHeading: $('table-heading'),
   radarContainer: $('radar-container'),
   axisInspector: $('axis-inspector'),
@@ -119,6 +122,7 @@ const els = {
   btnKokoroGen: $('btn-kokoro-gen'),
   kokoroStatus: $('kokoro-status'),
   voiceSelect: $('voice-select'),
+  voiceDeliverySelect: $('voice-delivery-select'),
   btnVoicePreview: $('btn-voice-preview'),
   audioTrackStatus: $('audio-track-status'),
   btnRecordMic: $('btn-record-mic'),
@@ -176,17 +180,12 @@ function populateLocalVoicesForLang() {
     .join('');
   if (els.localAiKicker) {
     els.localAiKicker.textContent = state.lang === 'hi'
-      ? 'Free Local Hindi AI Voice (Supertonic 3 · 44kHz)'
-      : 'Free Local English AI Voice (Kokoro-82M · No API Key)';
-  }
-  if (els.browserVoiceSummary) {
-    els.browserVoiceSummary.textContent = state.lang === 'hi'
-      ? '🔊 Microsoft / Google Hindi Voices (Instant Listen)'
-      : '🔊 Microsoft / Google English Voices (Instant Listen)';
+      ? 'Free Local Hindi AI Voice (Ninada 28MB · MMS · Supertonic)'
+      : 'Free Local English AI Voice (Kokoro-82M · Ninada Indian EN)';
   }
   els.kokoroStatus.textContent = state.lang === 'hi'
-    ? 'Runs 100% locally in your browser via Supertonic 3 44kHz Hindi neural model (with Meta MMS fallback) and auto-syncs into your MP4.'
-    : 'Runs 100% locally in your browser via Kokoro-82M (~86MB cached after 1st run) and auto-syncs into your MP4.';
+    ? '100% local in browser: Ninada 24kHz (~28MB, fastest AI4Bharat Hindi), quantized MMS (~36MB), or Supertonic 3 (44kHz). Auto-syncs into MP4.'
+    : '100% local in browser: Kokoro-82M (~86MB) or Ninada 24kHz Indian English (~22MB). Cached after 1st run & auto-syncs into MP4.';
 }
 
 function populateVoiceSelects() {
@@ -194,6 +193,11 @@ function populateVoiceSelects() {
   els.ttsVoiceElevenSelect.innerHTML = ELEVENLABS_VOICES.map(
     (v) => `<option value="${v.id}">${v.label}</option>`
   ).join('');
+  if (els.voiceDeliverySelect) {
+    els.voiceDeliverySelect.innerHTML = VOICE_DELIVERY_PRESETS.map(
+      (p) => `<option value="${p.id}">${p.label}</option>`
+    ).join('');
+  }
 }
 
 function switchSport(nextSport) {
@@ -229,14 +233,28 @@ function loadBrowserVoices() {
     return;
   }
   const voices = window.speechSynthesis.getVoices();
-  rankedVoices = rankBrowserVoices(voices, state.lang);
+  const grouped = groupBrowserVoices(voices, state.lang);
+  rankedVoices = grouped.flat;
+  if (els.browserVoiceSummary) {
+    const langTag = state.lang === 'hi' ? 'Hindi & System' : 'English & System';
+    const countLabel = grouped.total ? ` · ${grouped.total} available` : '';
+    els.browserVoiceSummary.textContent = `🔊 Free Browser Voices (${langTag}${countLabel})`;
+  }
   if (!rankedVoices.length) {
     els.voiceSelect.innerHTML = `<option value="">Default ${state.lang === 'hi' ? 'Hindi' : 'System'} Voice</option>`;
     return;
   }
-  els.voiceSelect.innerHTML = rankedVoices
-    .slice(0, 18)
-    .map((v, idx) => `<option value="${idx}">${v.name} (${v.lang})</option>`)
+  let idx = 0;
+  els.voiceSelect.innerHTML = grouped.groups
+    .map((g) => {
+      const opts = g.voices
+        .map((v) => {
+          const optIdx = idx++;
+          return `<option value="${optIdx}">${v.name} (${v.lang})</option>`;
+        })
+        .join('');
+      return `<optgroup label="${g.label}">${opts}</optgroup>`;
+    })
     .join('');
 }
 
@@ -348,12 +366,15 @@ function syncUrl(duel) {
 function renderTimeMachine(duel) {
   const sourceSide = state.tmDir === 'a-to-b' ? duel.sideA : duel.sideB;
   const targetEra = state.tmDir === 'a-to-b' ? duel.sideB.era : duel.sideA.era;
-  const tm = computeEraTranslation(sourceSide, targetEra, state.lang);
+  const tmKeys = duel.tmKeys || duel.sportConfig.tmKeys;
+  const tm = computeEraTranslation(sourceSide, targetEra, state.lang, tmKeys);
   const cfg = duel.sportConfig;
-  const allMetas = [...cfg.metrics, ...cfg.extraMetrics];
+  const allMetas = cfg.id === 'cricket' && cfg.allMetrics
+    ? Object.values(cfg.allMetrics)
+    : [...cfg.metrics, ...cfg.extraMetrics];
 
   els.tmSummary.textContent = tm.summary;
-  const tiles = cfg.tmKeys.map((key) => {
+  const tiles = (tm.displayKeys || tmKeys).map((key) => {
     const meta = allMetas.find((m) => m.key === key) || { short: key, plainShort: key, unit: '' };
     return {
       key,
@@ -399,6 +420,9 @@ function render(options = {}) {
     tier: state.tier,
   });
   const cfg = duel.sportConfig;
+  if (!duel.axisComparison.some((x) => x.key === state.activeAxis)) {
+    state.activeAxis = duel.axisComparison[0].key;
+  }
 
   syncUrl(duel);
   renderPresets();
@@ -430,6 +454,15 @@ function render(options = {}) {
   els.radarHeading.textContent = state.plainEnglish
     ? `${duel.sideA.shortName} vs. ${duel.sideB.shortName} — 6-Skill Radar`
     : `${cfg.label} Era-Adjusted Radar Profile`;
+  if (els.modeBadge) {
+    if (duel.comparisonMode) {
+      els.modeBadge.hidden = false;
+      els.modeBadge.textContent = duel.comparisonMode.badge;
+    } else {
+      els.modeBadge.hidden = true;
+      els.modeBadge.textContent = '';
+    }
+  }
   els.tableHeading.textContent = state.plainEnglish
     ? (cfg.id === 'cricket' ? 'Skill-by-Skill Breakdown (Normalized Per 100 Balls)' : 'Skill-by-Skill Breakdown (Adjusted for Game Speed)')
     : (cfg.id === 'cricket' ? 'Era-Normalized Cricket Breakdown' : 'Pace-Adjusted Breakdown');
@@ -578,7 +611,9 @@ function toggleVoicePreview() {
     utter.voice = rankedVoices[voiceIdx];
     if (rankedVoices[voiceIdx].lang) utter.lang = rankedVoices[voiceIdx].lang;
   }
-  utter.rate = state.lang === 'hi' ? 1.0 : 1.03;
+  const preset = getDeliveryPreset(els.voiceDeliverySelect?.value || 'normal');
+  utter.rate = preset.rate;
+  utter.pitch = preset.pitch;
   utter.onend = utter.onerror = () => {
     state.isSpeaking = false;
     els.btnVoicePreview.textContent = '🔊 Listen';
@@ -643,7 +678,7 @@ function bindEvents() {
       populateLocalVoicesForLang();
       loadBrowserVoices();
       render();
-      showToast(state.lang === 'hi' ? 'हिन्दी मोड चालू (Hindi text + Supertonic 3 & MS/Google Hindi voices)' : 'Switched to English mode');
+      showToast(state.lang === 'hi' ? 'हिन्दी मोड चालू (Hindi text + Ninada 28MB, MMS, Supertonic & Browser voices)' : 'Switched to English mode');
     });
   }
 
@@ -880,13 +915,22 @@ function bindEvents() {
     }
   });
 
-  // FREE In-Browser Neural AI Voice (Supertonic 3 44kHz for Hindi · Kokoro-82M for English — ZERO API KEY!)
+  // FREE In-Browser Neural AI Voice (Ninada 24kHz · MMS q8 · Supertonic 3 · Kokoro-82M — ZERO API KEY!)
   els.btnKokoroGen.addEventListener('click', async () => {
     const voice = els.kokoroVoiceSelect.value;
     const text = els.scriptTextarea.value.trim();
     if (!text) return;
 
-    const engineLabel = state.lang === 'hi' ? 'Supertonic 3 Hindi AI' : 'Kokoro AI';
+    const localList = getLocalVoicesForLang(state.lang);
+    const voiceObj = localList.find((v) => v.id === voice);
+    const engineLabel = voiceObj?.engine === 'ninada'
+      ? 'Ninada 24kHz AI'
+      : voiceObj?.engine === 'mms'
+        ? 'MMS Hindi AI'
+        : state.lang === 'hi'
+          ? 'Supertonic 3 Hindi AI'
+          : 'Kokoro AI';
+
     els.btnKokoroGen.disabled = true;
     els.btnKokoroGen.textContent = 'Working…';
     els.kokoroStatus.textContent = `Initializing Free ${engineLabel}…`;
@@ -901,14 +945,13 @@ function bindEvents() {
           els.kokoroStatus.textContent = msg;
         },
       });
-      const localList = getLocalVoicesForLang(state.lang);
-      const voiceShort = (localList.find((v) => v.id === voice)?.label || voice).split('—')[0].trim();
+      const voiceShort = (voiceObj?.label || voice).split('—')[0].trim();
       attachVoiceoverAudio(wavBlob, `${engineLabel} (${voiceShort})`);
       els.kokoroStatus.textContent = `✓ Free ${engineLabel} (${voiceShort}) ready & synced for MP4 export!`;
       els.attachedAudioPlayer.play().catch(() => {});
       showToast(`Free ${engineLabel} voice ready — click Export MP4 Reel!`);
     } catch (err) {
-      els.kokoroStatus.textContent = `${engineLabel} load error: ${err.message || 'try again or use Microsoft/Google Voice / Cloud AI'}`;
+      els.kokoroStatus.textContent = `${engineLabel} load error: ${err.message || 'try again or use Free Browser Voices / Cloud AI'}`;
       showToast(`${engineLabel} failed to load in this browser context`);
     } finally {
       els.btnKokoroGen.disabled = false;

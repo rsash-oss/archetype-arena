@@ -104,6 +104,7 @@
           <h2 id="radar-heading" class="panel-title">6-Skill Comparison Radar (Outward = Stronger)</h2>
           <span id="duel-score-label" class="panel-meta"></span>
         </div>
+        <div id="mode-badge" class="mode-badge" hidden></div>
 
         <div class="radar-wrap">
           <div id="radar-container" style="width:100%;display:flex;justify-content:center;"></div>
@@ -219,17 +220,17 @@
             aria-label="Editable voiceover script"
           ></textarea>
 
-          <!-- FREE Human Neural AI Voice (Supertonic 3 44kHz for Hindi · Kokoro-82M for English — ZERO API KEY!) -->
+          <!-- FREE Human Neural AI Voice (Ninada 24kHz 28MB · MMS 36MB · Supertonic 3 · Kokoro-82M — ZERO API KEY!) -->
           <div class="audio-mux-box">
             <div class="audio-mux-head">
-              <span id="local-ai-kicker" class="script-kicker" style="font-size:0.68rem;">Free Local Hindi AI Voice (Supertonic 3 · 44kHz)</span>
+              <span id="local-ai-kicker" class="script-kicker" style="font-size:0.68rem;">Free Local Hindi AI Voice (Ninada 28MB · MMS · Supertonic)</span>
               <span id="audio-track-status" class="audio-pill">SFX Beat Only</span>
             </div>
             <div class="voice-picker-row">
               <select id="kokoro-voice-select" class="voice-select" aria-label="Choose free local neural AI voice"></select>
               <button type="button" id="btn-kokoro-gen" class="btn-kokoro">⚡ Generate</button>
             </div>
-            <p id="kokoro-status" class="studio-tts-note">Runs 100% locally in your browser (cached after 1st run, zero API key) and auto-syncs into your MP4.</p>
+            <p id="kokoro-status" class="studio-tts-note">Runs 100% locally in your browser (Ninada 24kHz is only ~28MB &amp; fast; cached after 1st run) and auto-syncs into your MP4.</p>
 
             <div id="attached-audio-bar" class="attached-audio-bar" hidden>
               <audio id="attached-audio-player" controls class="audio-player"></audio>
@@ -272,13 +273,17 @@
               </div>
             </details>
 
-            <!-- Instant Free Microsoft & Google Browser Voices (Madhur / Swara / Google हिन्दी) -->
+            <!-- Instant Free Non-AI Browser Voices (All installed Microsoft / Google / Apple / System voices + delivery style) -->
             <details class="studio-tts-details" open>
-              <summary id="browser-voice-summary">🔊 Microsoft / Google Hindi Voices (Instant Listen)</summary>
+              <summary id="browser-voice-summary">🔊 Free Browser Voices · Microsoft / Google / System (Instant Listen)</summary>
               <div class="studio-tts-body">
                 <div class="voice-picker-row">
-                  <select id="voice-select" class="voice-select" aria-label="Select Microsoft or Google browser voice"></select>
+                  <select id="voice-select" class="voice-select" aria-label="Select free Microsoft, Google, or system browser voice"></select>
                   <button type="button" id="btn-voice-preview" class="btn-secondary" style="white-space:nowrap;">🔊 Listen</button>
+                </div>
+                <div class="voice-delivery-row">
+                  <span class="voice-delivery-label">Delivery Style</span>
+                  <select id="voice-delivery-select" class="voice-select" aria-label="Choose browser voice delivery style"></select>
                 </div>
               </div>
             </details>

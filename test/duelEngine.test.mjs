@@ -9,9 +9,17 @@ import {
   computeEraTranslation,
   generateVoiceoverScript,
   generateSrtFromScript,
+  resolveCricketComparisonMode,
 } from '../src/engine/duelEngine.js';
 import { wrapTextBounded } from '../src/render/cardCanvas.js';
-import { toSpokenText, rankBrowserVoices, getLocalVoicesForLang, chunkSpeechText } from '../src/engine/speechEngine.js';
+import {
+  toSpokenText,
+  rankBrowserVoices,
+  groupBrowserVoices,
+  getLocalVoicesForLang,
+  VOICE_DELIVERY_PRESETS,
+  chunkSpeechText,
+} from '../src/engine/speechEngine.js';
 
 test('dataset includes 12 NBA archetypes across all 4 eras', () => {
   assert.equal(ARCHETYPES.length, 12);
@@ -406,6 +414,128 @@ test('Hindi local neural voices, Hindi spoken normalizer, and Microsoft/Google h
   assert.equal(rankedHi[2].name, 'Google हिन्दी');
   assert.equal(rankedHi[rankedHi.length - 1].name, 'espeak Hindi');
 });
+
+// ======================== ROLE-ADAPTIVE CRICKET MODES & VOICE UPGRADE TESTS ========================
+
+test('resolveCricketComparisonMode maps all 10 role combinations to the right fair 6-skill mode', () => {
+  // Batting mode (6 pure batting skills)
+  assert.equal(resolveCricketComparisonMode('anchor-batter', '360-innovator'), 'batting');
+  assert.equal(resolveCricketComparisonMode('keeper-enforcer', 'anchor-batter'), 'batting');
+  assert.equal(resolveCricketComparisonMode('seam-allrounder', 'anchor-batter'), 'batting');
+  assert.equal(resolveCricketComparisonMode('keeper-enforcer', 'seam-allrounder'), 'batting');
+
+  // Bowling mode (6 pure bowling skills)
+  assert.equal(resolveCricketComparisonMode('death-specialist', 'swing-king'), 'bowling');
+  assert.equal(resolveCricketComparisonMode('seam-allrounder', 'death-specialist'), 'bowling');
+  assert.equal(resolveCricketComparisonMode('spin-allrounder', 'mystery-spinner'), 'bowling');
+
+  // Keeping mode (3 batting + 3 keeping skills)
+  assert.equal(resolveCricketComparisonMode('keeper-enforcer', 'keeper-enforcer'), 'keeping');
+
+  // All-Round mode (3 batting + 3 bowling skills)
+  assert.equal(resolveCricketComparisonMode('seam-allrounder', 'spin-allrounder'), 'allround');
+
+  // Bat vs Ball Clash mode (6 universal phase & impact skills)
+  assert.equal(resolveCricketComparisonMode('anchor-batter', 'death-specialist'), 'clash');
+  assert.equal(resolveCricketComparisonMode('keeper-enforcer', 'death-specialist'), 'clash');
+});
+
+test('Cricket buildDuel swaps radar axes, card tiles, Time-Machine, and scripts per matchup mode', () => {
+  // 1. Batter vs Bowler (Sachin vs Bumrah) -> clash mode (NO trivial 3-bat vs 3-bowl split!)
+  const clash = buildDuel({
+    sport: 'cricket', lang: 'hi',
+    a: 'anchor-batter', eraA: '1990s', playerA: 'Sachin Tendulkar',
+    b: 'death-specialist', eraB: '2020s', playerB: 'Jasprit Bumrah',
+  });
+  assert.equal(clash.comparisonMode.id, 'clash');
+  assert.deepEqual(
+    clash.axisComparison.map((x) => x.key),
+    ['pp_battle', 'mid_battle', 'death_index', 'clutch_index', 'discipline_ctrl', 'impact_rating']
+  );
+  assert.equal(clash.schemaPayload.comparison_mode, 'clash');
+  assert.match(generateVoiceoverScript(clash, 30, 'hi').text, /बैट बनाम बॉल/);
+
+  // 2. Batter vs Batter (Kohli vs SKY) -> 6 pure batting skills
+  const bat = buildDuel({
+    sport: 'cricket', lang: 'en',
+    a: 'anchor-batter', eraA: '2010s', playerA: 'Virat Kohli',
+    b: '360-innovator', eraB: '2020s', playerB: 'Suryakumar Yadav',
+  });
+  assert.equal(bat.comparisonMode.id, 'batting');
+  assert.deepEqual(
+    bat.axisComparison.map((x) => x.key),
+    ['sr_per_100', 'bat_avg', 'boundary_pct', 'control_pct', 'spin_sr', 'death_bat_sr']
+  );
+  assert.match(generateVoiceoverScript(bat, 30, 'en').text, /six pure batting skills/);
+
+  // 3. Bowler vs Bowler (Bumrah vs Wasim) -> 6 pure bowling skills
+  const bowl = buildDuel({
+    sport: 'cricket', lang: 'en',
+    a: 'death-specialist', eraA: '2020s', playerA: 'Jasprit Bumrah',
+    b: 'swing-king', eraB: '1990s', playerB: 'Wasim Akram',
+  });
+  assert.equal(bowl.comparisonMode.id, 'bowling');
+  assert.deepEqual(
+    bowl.axisComparison.map((x) => x.key),
+    ['wkts_per_100', 'econ_rate', 'dot_pct', 'bowl_sr', 'false_shot_pct', 'death_econ']
+  );
+  const bowlTm = computeEraTranslation(bowl.sideB, '2020s', 'en', bowl.tmKeys);
+  assert.ok(bowlTm.projected.wkts_per_100 > 0);
+  assert.ok(bowlTm.projected.death_econ > 0);
+  assert.match(bowlTm.summary, /bowling dominance/);
+
+  // 4. Keeper vs Keeper (Dhoni vs Pant) -> 3 batting + 3 keeping skills
+  const keep = buildDuel({
+    sport: 'cricket', lang: 'en',
+    a: 'keeper-enforcer', eraA: '2010s', playerA: 'MS Dhoni',
+    b: 'keeper-enforcer', eraB: '2020s', playerB: 'Rishabh Pant',
+  });
+  assert.equal(keep.comparisonMode.id, 'keeping');
+  assert.deepEqual(
+    keep.axisComparison.map((x) => x.key),
+    ['sr_per_100', 'bat_avg', 'boundary_pct', 'keep_dismissals', 'stumping_speed', 'clean_glove_pct']
+  );
+
+  // 5. All-Rounder vs Batter -> batting; All-Rounder vs Bowler -> bowling; All-Rounder vs All-Rounder -> allround
+  const arVsBat = buildDuel({ sport: 'cricket', a: 'seam-allrounder', eraA: '2020s', b: 'anchor-batter', eraB: '2010s' });
+  const arVsBowl = buildDuel({ sport: 'cricket', a: 'seam-allrounder', eraA: '2020s', b: 'death-specialist', eraB: '2020s' });
+  const arVsAr = buildDuel({ sport: 'cricket', a: 'seam-allrounder', eraA: '2020s', b: 'spin-allrounder', eraB: '2010s' });
+  assert.equal(arVsBat.comparisonMode.id, 'batting');
+  assert.equal(arVsBowl.comparisonMode.id, 'bowling');
+  assert.equal(arVsAr.comparisonMode.id, 'allround');
+});
+
+test('Ninada 24kHz fast local voices, delivery presets, and uncapped grouped browser voices work cleanly', () => {
+  const hiVoices = getLocalVoicesForLang('hi');
+  assert.equal(hiVoices[0].id, 'ninada-hi-male');
+  assert.equal(hiVoices[0].engine, 'ninada');
+  assert.ok(hiVoices.some((v) => v.id === 'ninada-hi-female' && v.engine === 'ninada'));
+  assert.ok(hiVoices.some((v) => v.id === 'mms-hin' && v.engine === 'mms'));
+  assert.ok(hiVoices.some((v) => v.id === 'M1' && v.engine === 'supertonic3'));
+
+  const enVoices = getLocalVoicesForLang('en');
+  assert.ok(enVoices.some((v) => v.id === 'ninada-en-male' && v.engine === 'ninada'));
+  assert.ok(VOICE_DELIVERY_PRESETS.length >= 5);
+
+  const mockAllVoices = [
+    { name: 'Microsoft Madhur Online (Natural)', lang: 'hi-IN' },
+    { name: 'Google हिन्दी', lang: 'hi-IN' },
+    { name: 'Microsoft Neerja Online (Natural)', lang: 'en-IN' },
+    { name: 'Google US English', lang: 'en-US' },
+    { name: 'Google UK English Male', lang: 'en-GB' },
+    { name: 'Microsoft Aria Online (Natural)', lang: 'en-US' },
+    { name: 'Google Deutsch', lang: 'de-DE' },
+  ];
+  const groupedHi = groupBrowserVoices(mockAllVoices, 'hi');
+  // Must expose ALL 7 voices across groups without hiding non-Hindi voices!
+  assert.equal(groupedHi.total, 7);
+  assert.equal(groupedHi.groups.length, 3);
+  assert.equal(groupedHi.flat[0].name, 'Microsoft Madhur Online (Natural)');
+  assert.match(groupedHi.groups[0].label, /Hindi Voices/);
+  assert.match(groupedHi.groups[1].label, /Indian English/);
+  assert.match(groupedHi.groups[2].label, /All Other Free/);
+});
+
 
 
 

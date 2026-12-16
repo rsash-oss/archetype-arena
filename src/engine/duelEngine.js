@@ -14,8 +14,10 @@ import {
   CRICKET_ERAS,
   CRICKET_ERA_BASELINES,
   CRICKET_LEAGUE_STD,
+  CRICKET_ALL_METRICS,
   CRICKET_METRIC_META,
   CRICKET_EXTRA_METRICS,
+  CRICKET_MODE_CONFIGS,
   CRICKET_PRESET_DUELS,
   CRICKET_PLAYER_ALIASES,
 } from '../data/cricketArchetypes.js';
@@ -25,7 +27,7 @@ export const SPORTS = {
     id: 'cricket',
     label: 'Cricket',
     masthead: 'ARCHETYPE ARENA  ·  CRICKET ERA DUEL',
-    subtitle: 'Trending cricket stars vs. legends across eras — radar charts, Free AI voiceovers & 9:16 MP4 Reels.',
+    subtitle: 'Trending cricket stars vs. legends across eras — role-adaptive radar charts, Free AI voiceovers & 9:16 MP4 Reels.',
     unitLabel: 'per 100 balls',
     plainUnitLabel: 'Per 100 Balls',
     rawModeLabel: 'Per-100 Balls',
@@ -34,8 +36,10 @@ export const SPORTS = {
     tierLabels: { p50: 'Median (50th)', p75: 'Star (75th)', p90: 'World XI (90th)' },
     searchPlaceholder: 'Search any star (Sachin, Bumrah, Kohli, SKY, Dhoni, Abhishek, Rashid, Warne)…',
     eras: CRICKET_ERAS,
+    allMetrics: CRICKET_ALL_METRICS,
     metrics: CRICKET_METRIC_META,
     extraMetrics: CRICKET_EXTRA_METRICS,
+    modeConfigs: CRICKET_MODE_CONFIGS,
     leagueStd: CRICKET_LEAGUE_STD,
     eraBaselines: CRICKET_ERA_BASELINES,
     archetypes: CRICKET_ARCHETYPES,
@@ -48,7 +52,7 @@ export const SPORTS = {
       b: 'death-specialist',
       eraB: '2020s',
       playerB: 'Jasprit Bumrah',
-      activeAxis: 'sr_per_100',
+      activeAxis: 'pp_battle',
     },
     cardTileKeys: [
       { key: 'sr_per_100', label: 'STRIKE RATE', plain: 'SCORING', suffix: '' },
@@ -108,10 +112,43 @@ const NBA_SPLIT_MODS = {
 };
 
 const CRICKET_SPLIT_MODS = {
-  regular: { sr_per_100: 1.0, boundary_pct: 1.0, control_pct: 1.0, wkts_per_100: 1.0, dot_pct: 1.0, econ_rate: 0, impact_rating: 0, death_index: 0 },
+  regular: {
+    sr_per_100: 1.0, bat_avg: 1.0, boundary_pct: 1.0, control_pct: 1.0, spin_sr: 1.0, death_bat_sr: 1.0,
+    wkts_per_100: 1.0, econ_rate: 0, dot_pct: 1.0, bowl_sr: 1.0, false_shot_pct: 1.0, death_econ: 0,
+    keep_dismissals: 1.0, stumping_speed: 0, clean_glove_pct: 0,
+    pp_battle: 0, mid_battle: 0, death_index: 0, clutch_index: 0, discipline_ctrl: 0, impact_rating: 0,
+  },
   // ICC Knockouts: tighter bowling, slightly lower SR, higher pressure & dot-ball squeeze
-  playoffs: { sr_per_100: 0.96, boundary_pct: 0.95, control_pct: 1.02, wkts_per_100: 1.06, dot_pct: 1.05, econ_rate: -0.25, impact_rating: 2, death_index: 3 },
+  playoffs: {
+    sr_per_100: 0.96, bat_avg: 0.96, boundary_pct: 0.95, control_pct: 1.02, spin_sr: 0.96, death_bat_sr: 0.97,
+    wkts_per_100: 1.06, econ_rate: -0.25, dot_pct: 1.05, bowl_sr: 0.95, false_shot_pct: 1.05, death_econ: -0.28,
+    keep_dismissals: 1.04, stumping_speed: 1, clean_glove_pct: 0.4,
+    pp_battle: 2, mid_battle: 2, death_index: 3, clutch_index: 3, discipline_ctrl: 2, impact_rating: 2,
+  },
 };
+
+/**
+ * Resolves the fair 6-skill comparison mode for any two Cricket archetypes:
+ *   - Keeper vs Keeper -> 'keeping' (3 Batting + 3 Wicketkeeping skills)
+ *   - All-Rounder vs All-Rounder -> 'allround' (3 Batting + 3 Bowling skills)
+ *   - Batter/Keeper/All-Rounder vs Batter (or Keeper vs All-Rounder) -> 'batting' (6 Batting skills)
+ *   - Bowler vs Bowler or All-Rounder vs Bowler -> 'bowling' (6 Bowling skills)
+ *   - Batter/Keeper vs Bowler -> 'clash' (6 Universal Phase & Impact Battle skills)
+ */
+export function resolveCricketComparisonMode(archA, archB) {
+  const dA = (typeof archA === 'string' ? getArchetype(archA, 'cricket').discipline : archA?.discipline) || 'batter';
+  const dB = (typeof archB === 'string' ? getArchetype(archB, 'cricket').discipline : archB?.discipline) || 'batter';
+
+  if (dA === 'keeper' && dB === 'keeper') return 'keeping';
+  if (dA === 'allrounder' && dB === 'allrounder') return 'allround';
+
+  const isBatGroup = (d) => d === 'batter' || d === 'keeper' || d === 'allrounder';
+  const isBowlGroup = (d) => d === 'bowler' || d === 'allrounder';
+
+  if (isBatGroup(dA) && isBatGroup(dB)) return 'batting';
+  if (isBowlGroup(dA) && isBowlGroup(dB)) return 'bowling';
+  return 'clash';
+}
 
 const TIER_OFFSETS = {
   p50: { scale: 1.0, ratingDelta: 0, drtgDelta: 0, econDelta: 0 },
@@ -172,8 +209,8 @@ function derivePlayerMeta(fullName) {
     'Rohit Sharma': { shortName: 'Rohit', initials: 'RS' },
     'Abhishek Sharma': { shortName: 'Abhishek', initials: 'AS' },
     'Yashasvi Jaiswal': { shortName: 'Jaiswal', initials: 'YJ' },
-    'Travis Head': { shortName: 'Head', initials: 'TH' },
     'Shubman Gill': { shortName: 'Gill', initials: 'SG' },
+    'Travis Head': { shortName: 'Head', initials: 'TH' },
     'Rinku Singh': { shortName: 'Rinku', initials: 'RS' },
     'Hardik Pandya': { shortName: 'Hardik', initials: 'HP' },
     'Rashid Khan': { shortName: 'Rashid', initials: 'RK' },
@@ -203,7 +240,9 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50', 
   const eraData = arch.eras[eraId] || arch.eras['2020s'];
   const tierMod = TIER_OFFSETS[tier] || TIER_OFFSETS.p50;
   const baseline = cfg.eraBaselines[eraId] || cfg.eraBaselines['2020s'];
-  const allMetrics = [...cfg.metrics, ...cfg.extraMetrics];
+  const allMetrics = cfg.id === 'cricket'
+    ? Object.values(CRICKET_ALL_METRICS)
+    : [...cfg.metrics, ...cfg.extraMetrics];
   const raw = eraData.metrics;
 
   let metrics;
@@ -211,14 +250,31 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50', 
     const sm = CRICKET_SPLIT_MODS[split] || CRICKET_SPLIT_MODS.regular;
     const tierBoost = tierMod.scale - 1;
     metrics = {
+      // Batting skills
       sr_per_100: roundTo(raw.sr_per_100 * sm.sr_per_100 * (1 + tierBoost * 0.52), 1),
+      bat_avg: roundTo(raw.bat_avg * sm.bat_avg * (1 + tierBoost * 0.55), 1),
       boundary_pct: roundTo(Math.min(48, raw.boundary_pct * sm.boundary_pct * (1 + tierBoost * 0.58)), 1),
       control_pct: roundTo(Math.min(97, raw.control_pct * sm.control_pct * (1 + tierBoost * 0.14)), 1),
+      spin_sr: roundTo(raw.spin_sr * sm.spin_sr * (1 + tierBoost * 0.5), 1),
+      death_bat_sr: roundTo(raw.death_bat_sr * sm.death_bat_sr * (1 + tierBoost * 0.5), 1),
+      // Bowling skills
       wkts_per_100: roundTo(raw.wkts_per_100 * sm.wkts_per_100 * (1 + tierBoost * 0.55), 1),
-      dot_pct: roundTo(Math.min(76, raw.dot_pct * sm.dot_pct * (1 + tierBoost * 0.2)), 1),
       econ_rate: roundTo(Math.max(3.1, raw.econ_rate + sm.econ_rate + tierMod.econDelta), 2),
-      impact_rating: Math.min(99, Math.round(raw.impact_rating + sm.impact_rating + tierMod.ratingDelta)),
+      dot_pct: roundTo(Math.min(76, raw.dot_pct * sm.dot_pct * (1 + tierBoost * 0.2)), 1),
+      bowl_sr: roundTo(Math.max(11.5, raw.bowl_sr * sm.bowl_sr * (1 - tierBoost * 0.45)), 1),
+      false_shot_pct: roundTo(Math.min(45, raw.false_shot_pct * sm.false_shot_pct * (1 + tierBoost * 0.35)), 1),
+      death_econ: roundTo(Math.max(3.8, raw.death_econ + sm.death_econ + tierMod.econDelta * 1.1), 2),
+      // Wicketkeeping skills
+      keep_dismissals: roundTo(Math.min(24, raw.keep_dismissals * sm.keep_dismissals * (1 + tierBoost * 0.35)), 1),
+      stumping_speed: Math.min(99, Math.round(raw.stumping_speed + sm.stumping_speed + tierMod.ratingDelta)),
+      clean_glove_pct: roundTo(Math.min(99.5, raw.clean_glove_pct + sm.clean_glove_pct + tierBoost * 8), 1),
+      // Universal Bat-vs-Ball Phase & Impact skills
+      pp_battle: Math.min(99, Math.round(raw.pp_battle + sm.pp_battle + tierMod.ratingDelta)),
+      mid_battle: Math.min(99, Math.round(raw.mid_battle + sm.mid_battle + tierMod.ratingDelta)),
       death_index: Math.min(99, Math.round(raw.death_index + sm.death_index + tierMod.ratingDelta)),
+      clutch_index: Math.min(99, Math.round(raw.clutch_index + sm.clutch_index + tierMod.ratingDelta)),
+      discipline_ctrl: Math.min(99, Math.round(raw.discipline_ctrl + sm.discipline_ctrl + tierMod.ratingDelta)),
+      impact_rating: Math.min(99, Math.round(raw.impact_rating + sm.impact_rating + tierMod.ratingDelta)),
     };
   } else {
     const sm = NBA_SPLIT_MODS[split] || NBA_SPLIT_MODS.regular;
@@ -276,10 +332,21 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50', 
     ? roundTo(metrics.impact_rating - 75, 0)
     : metrics.ortg - metrics.drtg;
 
-  // Transparent 2K-style Archetype OVR rating (78-99)
-  const avgRadar = cfg.metrics.reduce((acc, m) => acc + radarPercentiles[m.key], 0) / cfg.metrics.length;
+  // Transparent 2K-style Archetype OVR rating (78-99), scored on the archetype's own role axes for Cricket
+  let ovrKeys = cfg.metrics.map((m) => m.key);
+  if (cfg.id === 'cricket') {
+    const discMode = arch.discipline === 'bowler'
+      ? 'bowling'
+      : arch.discipline === 'keeper'
+        ? 'keeping'
+        : arch.discipline === 'allrounder'
+          ? 'allround'
+          : 'batting';
+    ovrKeys = CRICKET_MODE_CONFIGS[discMode].axisKeys;
+  }
+  const avgRadar = ovrKeys.reduce((acc, key) => acc + (radarPercentiles[key] ?? 50), 0) / ovrKeys.length;
   const ovr = cfg.id === 'cricket'
-    ? Math.max(78, Math.min(99, Math.round(70 + avgRadar * 0.18 + (metrics.impact_rating - 70) * 0.55)))
+    ? Math.max(78, Math.min(99, Math.round(70 + avgRadar * 0.16 + (metrics.impact_rating - 70) * 0.52)))
     : Math.max(78, Math.min(99, Math.round(74 + avgRadar * 0.22 + netRating * 0.45)));
 
   const headliner = (customHeadliner && customHeadliner.trim()) || eraData.exemplars[0];
@@ -290,6 +357,7 @@ export function computeCohortSide(slug, eraId, split = 'regular', tier = 'p50', 
     slug: arch.slug,
     label: arch.label,
     roleTag: arch.roleTag,
+    discipline: arch.discipline || null,
     summary: arch.summary,
     era: eraId,
     eraShort: getEra(eraId, cfg.id).short,
@@ -322,19 +390,19 @@ const HI_ERA_LABELS = {
 };
 
 const HI_ARCHETYPE_LABELS = {
-  // Cricket (12)
+  // Cricket (12 — exact slugs from cricketArchetypes.js)
   'anchor-batter': 'एंकर बैटर',
   'powerplay-dasher': 'पॉवरप्ले डैशर',
   '360-innovator': '360° इनोवेटर',
-  'finisher-striker': 'फिनिशर स्ट्राइकर',
+  'death-finisher': 'डेथ फिनिशर',
   'death-specialist': 'डेथ-ओवर स्पेशलिस्ट',
-  'express-pacer': 'एक्सप्रेस पेसर',
+  'express-enforcer': 'एक्सप्रेस पेसर',
   'swing-king': 'स्विंग किंग',
   'mystery-spinner': 'मिस्ट्री स्पिनर',
-  'wrist-spinner': 'रिस्ट स्पिनर',
-  'pace-allrounder': 'पेस ऑलराउंडर',
+  'wrist-spin-attacker': 'रिस्ट स्पिनर',
+  'seam-allrounder': 'पेस ऑलराउंडर',
   'spin-allrounder': 'स्पिन ऑलराउंडर',
-  'keeper-batter': 'कीपर-बैटर',
+  'keeper-enforcer': 'कीपर-बैटर',
   // NBA (12)
   'two-way-wing': 'टू-वे विंग',
   'stretch-five': 'स्ट्रेच फाइव',
@@ -463,7 +531,117 @@ export function toHindiEra(eraId) {
   return HI_ERA_LABELS[eraId] || eraId;
 }
 
-function generateHindiInsight(sideA, sideB, sportId = 'cricket') {
+const HI_CRICKET_MODE_METRICS = {
+  batting: [
+    { key: 'sr_per_100', phrase: 'स्ट्राइक रेट (प्रति 100 बॉल रन)' },
+    { key: 'bat_avg', phrase: 'बैटिंग औसत' },
+    { key: 'boundary_pct', phrase: 'बाउंड्री रेट (चौके और छक्के)' },
+    { key: 'death_bat_sr', phrase: 'डेथ-ओवर स्ट्राइक रेट' },
+    { key: 'spin_sr', phrase: 'स्पिन के खिलाफ स्ट्राइक रेट' },
+    { key: 'control_pct', phrase: 'शॉट कंट्रोल कंसिस्टेंसी' },
+  ],
+  bowling: [
+    { key: 'wkts_per_100', phrase: 'विकेट प्रति 100 बॉल' },
+    { key: 'econ_rate', phrase: 'किफ़ायती इकोनॉमी रेट', lowerIsBetter: true },
+    { key: 'dot_pct', phrase: 'डॉट-बॉल प्रेशर' },
+    { key: 'bowl_sr', phrase: 'तेज़ बॉलिंग स्ट्राइक रेट', lowerIsBetter: true },
+    { key: 'false_shot_pct', phrase: 'फ़ॉल्स-शॉट डिसेप्शन' },
+    { key: 'death_econ', phrase: 'डेथ-ओवर इकोनॉमी कंट्रोल', lowerIsBetter: true },
+  ],
+  keeping: [
+    { key: 'keep_dismissals', phrase: 'विकेटकीपिंग डिस्मिसल प्रति 10 मैच' },
+    { key: 'stumping_speed', phrase: 'स्टंपिंग रिफ्लेक्स स्पीड' },
+    { key: 'clean_glove_pct', phrase: 'क्लीन ग्लववर्क एक्यूरेसी' },
+    { key: 'sr_per_100', phrase: 'बैटिंग स्ट्राइक रेट' },
+    { key: 'bat_avg', phrase: 'बैटिंग औसत' },
+    { key: 'boundary_pct', phrase: 'बाउंड्री पावर' },
+  ],
+  allround: [
+    { key: 'wkts_per_100', phrase: 'विकेट प्रति 100 बॉल' },
+    { key: 'boundary_pct', phrase: 'बाउंड्री रेट (चौके और छक्के)' },
+    { key: 'sr_per_100', phrase: 'स्ट्राइक रेट (प्रति 100 बॉल रन)' },
+    { key: 'dot_pct', phrase: 'डॉट-बॉल प्रेशर' },
+    { key: 'econ_rate', phrase: 'किफ़ायती इकोनॉमी रेट', lowerIsBetter: true },
+    { key: 'control_pct', phrase: 'शॉट कंट्रोल कंसिस्टेंसी' },
+  ],
+  clash: [
+    { key: 'pp_battle', phrase: 'पॉवरप्ले दबदबा' },
+    { key: 'mid_battle', phrase: 'मिडिल-ओवर कंट्रोल' },
+    { key: 'death_index', phrase: 'डेथ-ओवर क्लच स्कोर' },
+    { key: 'clutch_index', phrase: 'बिग-गेम प्रेशर रेटिंग' },
+    { key: 'discipline_ctrl', phrase: 'टेक्निकल स्किल प्रिसिज़न' },
+    { key: 'impact_rating', phrase: 'ओवरऑल मैच इम्पैक्ट' },
+  ],
+};
+
+const EN_CRICKET_MODE_METRICS = {
+  batting: [
+    { key: 'boundary_pct', phrase: 'boundary rate (4s & 6s)', verb: 'blasted' },
+    { key: 'sr_per_100', phrase: 'strike rate (runs per 100 balls)', verb: 'scored at' },
+    { key: 'bat_avg', phrase: 'batting average', verb: 'averaged' },
+    { key: 'death_bat_sr', phrase: 'death-overs strike rate', verb: 'finished at' },
+    { key: 'spin_sr', phrase: 'strike rate vs spin', verb: 'attacked spin at' },
+    { key: 'control_pct', phrase: 'shot control consistency', verb: 'held' },
+  ],
+  bowling: [
+    { key: 'wkts_per_100', phrase: 'wickets per 100 balls', verb: 'struck for' },
+    { key: 'econ_rate', phrase: 'tighter economy rate (RPO)', verb: 'conceded', lowerIsBetter: true },
+    { key: 'dot_pct', phrase: 'dot-ball squeeze pressure', verb: 'built' },
+    { key: 'bowl_sr', phrase: 'faster bowling strike rate (balls/wkt)', verb: 'struck', lowerIsBetter: true },
+    { key: 'false_shot_pct', phrase: 'false-shot deception rate', verb: 'forced' },
+    { key: 'death_econ', phrase: 'tighter death-overs economy', verb: 'locked down', lowerIsBetter: true },
+  ],
+  keeping: [
+    { key: 'keep_dismissals', phrase: 'dismissals per 10 matches', verb: 'effected' },
+    { key: 'stumping_speed', phrase: 'stumping reflex rating', verb: 'posted' },
+    { key: 'clean_glove_pct', phrase: 'clean glovework accuracy', verb: 'held' },
+    { key: 'sr_per_100', phrase: 'batting strike rate', verb: 'scored at' },
+    { key: 'bat_avg', phrase: 'batting average', verb: 'averaged' },
+    { key: 'boundary_pct', phrase: 'boundary rate', verb: 'blasted' },
+  ],
+  allround: [
+    { key: 'wkts_per_100', phrase: 'wickets per 100 balls', verb: 'struck for' },
+    { key: 'boundary_pct', phrase: 'boundary rate (4s & 6s)', verb: 'blasted' },
+    { key: 'sr_per_100', phrase: 'strike rate (runs per 100 balls)', verb: 'scored at' },
+    { key: 'dot_pct', phrase: 'dot-ball squeeze pressure', verb: 'built' },
+    { key: 'econ_rate', phrase: 'tighter economy rate', verb: 'held', lowerIsBetter: true },
+    { key: 'control_pct', phrase: 'shot control consistency', verb: 'held' },
+  ],
+  clash: [
+    { key: 'pp_battle', phrase: 'Powerplay dominance rating', verb: 'posted' },
+    { key: 'mid_battle', phrase: 'middle-overs command', verb: 'held' },
+    { key: 'death_index', phrase: 'death-overs clutch rating', verb: 'owned' },
+    { key: 'clutch_index', phrase: 'big-game ICC pressure rating', verb: 'brought' },
+    { key: 'discipline_ctrl', phrase: 'craft precision rating', verb: 'executed' },
+    { key: 'impact_rating', phrase: 'match impact rating', verb: 'delivered' },
+  ],
+};
+
+function pickModeEdges(sideA, sideB, metricList) {
+  let bestA = null;
+  let bestB = null;
+  for (const m of metricList) {
+    const vA = sideA.metrics[m.key];
+    const vB = sideB.metrics[m.key];
+    if (vA == null || vB == null || vA === vB) continue;
+
+    const aWins = m.lowerIsBetter ? vA < vB : vA > vB;
+    const diff = Math.abs(vA - vB);
+    const ratio = m.lowerIsBetter
+      ? (aWins ? vB / Math.max(0.1, vA) : vA / Math.max(0.1, vB))
+      : (aWins ? vA / Math.max(0.1, vB) : vB / Math.max(0.1, vA));
+    const score = ratio >= 1.15 ? ratio : 1 + Math.abs((sideA.radarPercentiles[m.key] ?? 50) - (sideB.radarPercentiles[m.key] ?? 50)) / 100;
+
+    if (aWins) {
+      if (!bestA || score > bestA.score) bestA = { ...m, ratio, diff, score, winVal: vA, loseVal: vB };
+    } else {
+      if (!bestB || score > bestB.score) bestB = { ...m, ratio, diff, score, winVal: vB, loseVal: vA };
+    }
+  }
+  return { bestA, bestB };
+}
+
+function generateHindiInsight(sideA, sideB, sportId = 'cricket', modeId = null) {
   const isSameArchetype = sideA.slug === sideB.slug;
   const labelA = toHindiArchetype(sideA.slug, sideA.label);
   const labelB = toHindiArchetype(sideB.slug, sideB.label);
@@ -471,47 +649,45 @@ function generateHindiInsight(sideA, sideB, sportId = 'cricket') {
   const nameB = `${toHindiEra(sideB.era)} के ${labelB}`;
 
   if (sportId === 'cricket') {
+    const activeMode = modeId || resolveCricketComparisonMode(sideA, sideB);
     if (isSameArchetype && sideA.era === sideB.era) {
       return `यह एक ही दौर का मुकाबला है: अलग दशक या रोल चुनें और क्रॉस-एरा अंतर देखें (${nameA} का इम्पैक्ट रेटिंग ${sideA.metrics.impact_rating} है)।`;
     }
     if (isSameArchetype) {
+      if (activeMode === 'bowling') {
+        const dWkt = roundTo(sideB.metrics.wkts_per_100 - sideA.metrics.wkts_per_100, 1);
+        const dEcon = roundTo(sideB.metrics.econ_rate - sideA.metrics.econ_rate, 2);
+        return `${labelA} का क्रॉस-एरा बदलाव: ${toHindiEra(sideA.era)} से ${toHindiEra(sideB.era)} तक विकेट रेट ${dWkt >= 0 ? '+' : ''}${dWkt} प्रति 100 बॉल बदला जबकि इकोनॉमी में ${dEcon >= 0 ? '+' : ''}${dEcon} रन प्रति ओवर का फर्क आया।`;
+      }
+      if (activeMode === 'keeping') {
+        const dSr = roundTo(sideB.metrics.sr_per_100 - sideA.metrics.sr_per_100, 1);
+        const dDism = roundTo(sideB.metrics.keep_dismissals - sideA.metrics.keep_dismissals, 1);
+        return `${labelA} का क्रॉस-एरा बदलाव: ${toHindiEra(sideA.era)} से ${toHindiEra(sideB.era)} तक स्ट्राइक रेट ${dSr >= 0 ? '+' : ''}${dSr} बढ़ा और कीपिंग डिस्मिसल प्रति 10 मैच ${dDism >= 0 ? '+' : ''}${dDism} बदले।`;
+      }
       const dSr = roundTo(sideB.metrics.sr_per_100 - sideA.metrics.sr_per_100, 1);
       const dBdry = roundTo(sideB.metrics.boundary_pct - sideA.metrics.boundary_pct, 1);
-      const sSr = dSr >= 0 ? `+${dSr}` : `${dSr}`;
-      const sBdry = dBdry >= 0 ? `+${dBdry}` : `${dBdry}`;
-      return `${labelA} का क्रॉस-एरा बदलाव: ${toHindiEra(sideA.era)} से ${toHindiEra(sideB.era)} तक स्ट्राइक रेट ${sSr} रन प्रति 100 बॉल बदला और बाउंड्री रेट में ${sBdry}% का फर्क आया।`;
+      return `${labelA} का क्रॉस-एरा बदलाव: ${toHindiEra(sideA.era)} से ${toHindiEra(sideB.era)} तक स्ट्राइक रेट ${dSr >= 0 ? '+' : ''}${dSr} रन प्रति 100 बॉल बदला और बाउंड्री रेट में ${dBdry >= 0 ? '+' : ''}${dBdry}% का फर्क आया।`;
     }
 
-    const hiCricketKeys = [
-      { key: 'wkts_per_100', phrase: 'विकेट प्रति 100 बॉल' },
-      { key: 'boundary_pct', phrase: 'बाउंड्री रेट (चौके और छक्के)' },
-      { key: 'sr_per_100', phrase: 'स्ट्राइक रेट (प्रति 100 बॉल रन)' },
-      { key: 'dot_pct', phrase: 'डॉट-बॉल प्रेशर' },
-      { key: 'control_pct', phrase: 'शॉट कंट्रोल कंसिस्टेंसी' },
-    ];
+    const list = HI_CRICKET_MODE_METRICS[activeMode] || HI_CRICKET_MODE_METRICS.allround;
+    const { bestA, bestB } = pickModeEdges(sideA, sideB, list);
 
-    let bestA = null;
-    let bestB = null;
-    for (const m of hiCricketKeys) {
-      const vA = sideA.metrics[m.key];
-      const vB = sideB.metrics[m.key];
-      if (vA > vB && vB > 0) {
-        const ratio = vA / vB;
-        if (!bestA || ratio > bestA.ratio) bestA = { ...m, ratio, diff: vA - vB };
-      } else if (vB > vA && vA > 0) {
-        const ratio = vB / vA;
-        if (!bestB || ratio > bestB.ratio) bestB = { ...m, ratio, diff: vB - vA };
+    const fmtHi = (w, l, e) => {
+      if (e.lowerIsBetter) {
+        return `${w} ने ${l} से ${roundTo(e.diff, e.key.includes('econ') ? 2 : 1)} बेहतर ${e.phrase} (${e.winVal} बनाम ${e.loseVal}) दर्ज किया`;
       }
-    }
-
-    const fmtHi = (w, l, e) => (e.ratio >= 1.3
-      ? `${w} ने ${l} से ${roundTo(e.ratio, 1)} गुना ज्यादा ${e.phrase} निकाला`
-      : `${w} ने ${l} से +${roundTo(e.diff, 1)} ज्यादा ${e.phrase} दर्ज किया`);
+      if (e.ratio >= 1.3) {
+        return `${w} ने ${l} से ${roundTo(e.ratio, 1)} गुना ज्यादा ${e.phrase} निकाला`;
+      }
+      return `${w} ने ${l} से +${roundTo(e.diff, 1)} ज्यादा ${e.phrase} दर्ज किया`;
+    };
 
     if (bestA && bestB) {
-      const rhs = bestB.ratio >= 1.3
-        ? `${nameB} ने ${roundTo(bestB.ratio, 1)} गुना ज्यादा ${bestB.phrase} हासिल किया`
-        : `${nameB} ने +${roundTo(bestB.diff, 1)} ज्यादा ${bestB.phrase} बनाया`;
+      const rhs = bestB.lowerIsBetter
+        ? `${nameB} ने ${roundTo(bestB.diff, bestB.key.includes('econ') ? 2 : 1)} बेहतर ${bestB.phrase} (${bestB.winVal} बनाम ${bestB.loseVal}) दिखाया`
+        : bestB.ratio >= 1.3
+          ? `${nameB} ने ${roundTo(bestB.ratio, 1)} गुना ज्यादा ${bestB.phrase} हासिल किया`
+          : `${nameB} ने +${roundTo(bestB.diff, 1)} ज्यादा ${bestB.phrase} बनाया`;
       return `${fmtHi(nameA, nameB, bestA)}, जबकि ${rhs}।`;
     }
     if (bestA) return `${fmtHi(nameA, nameB, bestA)}।`;
@@ -566,56 +742,54 @@ function generateHindiInsight(sideA, sideB, sportId = 'cricket') {
   return `${nameA} और ${nameB} पेस-एडजस्टेड आंकड़ों में कांटे की टक्कर दे रहे हैं।`;
 }
 
-export function generateInsight(sideA, sideB, sportId = 'nba', lang = 'en') {
+export function generateInsight(sideA, sideB, sportId = 'nba', lang = 'en', modeId = null) {
   if (lang === 'hi') {
-    return generateHindiInsight(sideA, sideB, sportId);
+    return generateHindiInsight(sideA, sideB, sportId, modeId);
   }
   const isSameArchetype = sideA.slug === sideB.slug;
   const nameA = `${sideA.era} ${pluralizeArchetype(sideA.label)}`;
   const nameB = `${sideB.era} ${pluralizeArchetype(sideB.label)}`;
 
   if (sportId === 'cricket') {
+    const activeMode = modeId || resolveCricketComparisonMode(sideA, sideB);
     if (isSameArchetype && sideA.era === sideB.era) {
       return `Mirror matchup: pick two different cricket eras or roles to reveal cross-era edges (${nameA} carry an ${sideA.metrics.impact_rating} impact rating).`;
     }
     if (isSameArchetype) {
+      if (activeMode === 'bowling') {
+        const dWkt = roundTo(sideB.metrics.wkts_per_100 - sideA.metrics.wkts_per_100, 1);
+        const dEcon = roundTo(sideB.metrics.econ_rate - sideA.metrics.econ_rate, 2);
+        return `Era evolution for ${pluralizeArchetype(sideA.label)}: from the ${sideA.era} to the ${sideB.era}, wickets/100 balls moved ${dWkt >= 0 ? '+' : ''}${dWkt} while economy shifted ${dEcon >= 0 ? '+' : ''}${dEcon} RPO.`;
+      }
+      if (activeMode === 'keeping') {
+        const dSr = roundTo(sideB.metrics.sr_per_100 - sideA.metrics.sr_per_100, 1);
+        const dDism = roundTo(sideB.metrics.keep_dismissals - sideA.metrics.keep_dismissals, 1);
+        return `Era evolution for ${pluralizeArchetype(sideA.label)}: from the ${sideA.era} to the ${sideB.era}, Strike Rate jumped ${dSr >= 0 ? '+' : ''}${dSr} while glovework dismissals shifted ${dDism >= 0 ? '+' : ''}${dDism} per 10 matches.`;
+      }
       const dSr = roundTo(sideB.metrics.sr_per_100 - sideA.metrics.sr_per_100, 1);
       const dBdry = roundTo(sideB.metrics.boundary_pct - sideA.metrics.boundary_pct, 1);
-      const sSr = dSr >= 0 ? `+${dSr}` : `${dSr}`;
-      const sBdry = dBdry >= 0 ? `+${dBdry}` : `${dBdry}`;
-      return `Era evolution for ${pluralizeArchetype(sideA.label)}: from the ${sideA.era} to the ${sideB.era}, Strike Rate jumped ${sSr} runs per 100 balls while Boundary% shifted ${sBdry}%.`;
+      return `Era evolution for ${pluralizeArchetype(sideA.label)}: from the ${sideA.era} to the ${sideB.era}, Strike Rate jumped ${dSr >= 0 ? '+' : ''}${dSr} runs per 100 balls while Boundary% shifted ${dBdry >= 0 ? '+' : ''}${dBdry}%.`;
     }
 
-    const cricketRatioKeys = [
-      { key: 'wkts_per_100', phrase: 'wickets per 100 balls', verb: 'struck for' },
-      { key: 'boundary_pct', phrase: 'boundary rate (4s & 6s)', verb: 'blasted' },
-      { key: 'sr_per_100', phrase: 'strike rate (runs per 100 balls)', verb: 'scored at' },
-      { key: 'dot_pct', phrase: 'dot-ball squeeze pressure', verb: 'built' },
-      { key: 'control_pct', phrase: 'shot control consistency', verb: 'held' },
-    ];
+    const list = EN_CRICKET_MODE_METRICS[activeMode] || EN_CRICKET_MODE_METRICS.allround;
+    const { bestA, bestB } = pickModeEdges(sideA, sideB, list);
 
-    let bestA = null;
-    let bestB = null;
-    for (const m of cricketRatioKeys) {
-      const vA = sideA.metrics[m.key];
-      const vB = sideB.metrics[m.key];
-      if (vA > vB && vB > 0) {
-        const ratio = vA / vB;
-        if (!bestA || ratio > bestA.ratio) bestA = { ...m, ratio, diff: vA - vB };
-      } else if (vB > vA && vA > 0) {
-        const ratio = vB / vA;
-        if (!bestB || ratio > bestB.ratio) bestB = { ...m, ratio, diff: vB - vA };
+    const fmtC = (w, l, e) => {
+      if (e.lowerIsBetter) {
+        return `${w} ${e.verb} a ${roundTo(e.diff, e.key.includes('econ') ? 2 : 1)} better ${e.phrase} (${e.winVal} vs ${e.loseVal}) than ${l}`;
       }
-    }
-
-    const fmtC = (w, l, e) => e.ratio >= 1.3
-      ? `${w} ${e.verb} ${roundTo(e.ratio, 1)}x higher ${e.phrase} than ${l}`
-      : `${w} ${e.verb} +${roundTo(e.diff, 1)} more ${e.phrase} than ${l}`;
+      if (e.ratio >= 1.3) {
+        return `${w} ${e.verb} ${roundTo(e.ratio, 1)}x higher ${e.phrase} than ${l}`;
+      }
+      return `${w} ${e.verb} +${roundTo(e.diff, 1)} higher ${e.phrase} than ${l}`;
+    };
 
     if (bestA && bestB) {
-      const rhs = bestB.ratio >= 1.3
-        ? `${nameB} ${bestB.verb} ${roundTo(bestB.ratio, 1)}x higher ${bestB.phrase}`
-        : `${nameB} ${bestB.verb} +${roundTo(bestB.diff, 1)} more ${bestB.phrase}`;
+      const rhs = bestB.lowerIsBetter
+        ? `${nameB} ${bestB.verb} a ${roundTo(bestB.diff, bestB.key.includes('econ') ? 2 : 1)} better ${bestB.phrase} (${bestB.winVal} vs ${bestB.loseVal})`
+        : bestB.ratio >= 1.3
+          ? `${nameB} ${bestB.verb} ${roundTo(bestB.ratio, 1)}x higher ${bestB.phrase}`
+          : `${nameB} ${bestB.verb} +${roundTo(bestB.diff, 1)} higher ${bestB.phrase}`;
       return `${fmtC(nameA, nameB, bestA)}, while ${rhs}.`;
     }
     if (bestA) return `${fmtC(nameA, nameB, bestA)}.`;
@@ -727,7 +901,29 @@ export function buildDuel({
   sideA.hiLabel = toHindiArchetype(sideA.slug, sideA.label);
   sideB.hiLabel = toHindiArchetype(sideB.slug, sideB.label);
 
-  const insight = generateInsight(sideA, sideB, cfg.id, resolvedLang);
+  let activeMetrics = cfg.metrics;
+  let activeExtras = cfg.extraMetrics;
+  let cardTileKeys = cfg.cardTileKeys;
+  let tmKeys = cfg.tmKeys;
+  let comparisonMode = null;
+
+  if (cfg.id === 'cricket') {
+    const modeId = resolveCricketComparisonMode(sideA, sideB);
+    const modeCfg = CRICKET_MODE_CONFIGS[modeId] || CRICKET_MODE_CONFIGS.allround;
+    activeMetrics = modeCfg.axisKeys.map((k) => CRICKET_ALL_METRICS[k]);
+    activeExtras = modeCfg.extraKeys.map((k) => CRICKET_ALL_METRICS[k]);
+    cardTileKeys = modeCfg.cardTileKeys;
+    tmKeys = modeCfg.tmKeys;
+    comparisonMode = {
+      id: modeCfg.id,
+      badge: resolvedLang === 'hi' ? modeCfg.badgeHi : modeCfg.badgeEn,
+      badgeEn: modeCfg.badgeEn,
+      badgeHi: modeCfg.badgeHi,
+      cardTag: modeCfg.cardTag,
+    };
+  }
+
+  const insight = generateInsight(sideA, sideB, cfg.id, resolvedLang, comparisonMode?.id || null);
 
   const compactA = sideA.slug.replace(/-/g, '');
   const compactB = sideB.slug.replace(/-/g, '');
@@ -735,7 +931,7 @@ export function buildDuel({
 
   let winsA = 0;
   let winsB = 0;
-  const axisComparison = cfg.metrics.map((meta) => {
+  const axisComparison = activeMetrics.map((meta) => {
     const pA = sideA.radarPercentiles[meta.key];
     const pB = sideB.radarPercentiles[meta.key];
     const winner = pA > pB ? 'A' : pB > pA ? 'B' : 'tie';
@@ -753,7 +949,7 @@ export function buildDuel({
     };
   });
 
-  const extraComparison = cfg.extraMetrics.map((meta) => ({
+  const extraComparison = activeExtras.map((meta) => ({
     ...meta,
     valA: sideA.metrics[meta.key],
     valB: sideB.metrics[meta.key],
@@ -782,6 +978,7 @@ export function buildDuel({
     duel_id,
     sport: cfg.label,
     lang: resolvedLang,
+    ...(comparisonMode ? { comparison_mode: comparisonMode.id } : {}),
     filters: { split, cohort_tier: tier },
     archetype_a: {
       slug: sideA.slug,
@@ -816,6 +1013,9 @@ export function buildDuel({
     sportId: cfg.id,
     lang: resolvedLang,
     sportConfig: cfg,
+    comparisonMode,
+    cardTileKeys,
+    tmKeys,
     split,
     tier,
     tierLabel: cfg.tierLabels[tier] || cfg.tierLabels.p50,
@@ -933,14 +1133,18 @@ export function searchPlayers(query, limit = 6, sportId = 'nba') {
   return matches.slice(0, limit);
 }
 
-export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
+export function computeEraTranslation(sourceSide, targetEraId, lang = 'en', customTmKeys = null) {
   const cfg = getSportConfig(sourceSide.sport || 'nba');
-  const allMetrics = [...cfg.metrics, ...cfg.extraMetrics];
+  const allMetrics = cfg.id === 'cricket'
+    ? Object.values(CRICKET_ALL_METRICS)
+    : [...cfg.metrics, ...cfg.extraMetrics];
   const targetBaseline = cfg.eraBaselines[targetEraId] || cfg.eraBaselines['2020s'];
+  const displayKeys = Array.isArray(customTmKeys) && customTmKeys.length ? customTmKeys : cfg.tmKeys;
+  const computeKeys = Array.from(new Set([...cfg.tmKeys, ...displayKeys]));
   const projected = {};
   const deltas = {};
 
-  for (const key of cfg.tmKeys) {
+  for (const key of computeKeys) {
     const meta = allMetrics.find((m) => m.key === key);
     const z = sourceSide.zScores[key] ?? 0;
     const rawZ = meta && !meta.higherIsBetter ? -z : z;
@@ -948,8 +1152,16 @@ export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
     if (key === 'three_pt_rate') val = Math.max(0.5, Math.min(72, val));
     if (key === 'boundary_pct') val = Math.max(3, Math.min(48, val));
     if (key === 'econ_rate') val = Math.max(3.1, Math.min(12.5, val));
-    if (key === 'impact_rating') val = Math.max(55, Math.min(99, val));
-    if (key === 'sr_per_100' || key === 'pts_per_100') val = Math.max(20, val);
+    if (key === 'death_econ') val = Math.max(3.8, Math.min(14.5, val));
+    if (key === 'bowl_sr') val = Math.max(11.5, Math.min(54, val));
+    if (key === 'dot_pct') val = Math.max(18, Math.min(76, val));
+    if (key === 'clean_glove_pct') val = Math.max(75, Math.min(99.5, val));
+    if (key === 'keep_dismissals') val = Math.max(3, Math.min(24, val));
+    if (['impact_rating', 'pp_battle', 'mid_battle', 'death_index', 'clutch_index', 'discipline_ctrl', 'stumping_speed'].includes(key)) {
+      val = Math.max(55, Math.min(99, val));
+    }
+    if (['sr_per_100', 'pts_per_100', 'spin_sr', 'death_bat_sr'].includes(key)) val = Math.max(20, val);
+    if (key === 'bat_avg') val = Math.max(8, Math.min(75, val));
 
     const decimals = meta ? (meta.decimals ?? 1) : 1;
     projected[key] = roundTo(val, decimals);
@@ -957,6 +1169,8 @@ export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
   }
 
   const sameEra = sourceSide.era === targetEraId;
+  const isBowlerTm = cfg.id === 'cricket' && (displayKeys.includes('wkts_per_100') || sourceSide.discipline === 'bowler');
+  const isKeeperTm = cfg.id === 'cricket' && displayKeys.includes('keep_dismissals');
   let summary = '';
   if (lang === 'hi') {
     const hiName = toHindiName(sourceSide.headliner || sourceSide.shortName);
@@ -964,9 +1178,19 @@ export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
     if (sameEra) {
       summary = `${toHindiEra(sourceSide.era)} के ${hiLabel} पहले से ही इसी दशक में हैं — टाइम-मशीन देखने के लिए दो अलग दशक चुनें।`;
     } else if (cfg.id === 'cricket') {
-      const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
-      const econSign = deltas.econ_rate >= 0 ? '+' : '';
-      summary = `अगर ${hiName} का ${toHindiEra(sourceSide.era)} वाला दबदबा ${toHindiEra(targetEraId)} की टी20 स्कोरिंग में लाया जाए, तो उनका अनुमानित स्ट्राइक रेट ${projected.sr_per_100} (${srSign}${deltas.sr_per_100}) और इकोनॉमी ${projected.econ_rate} (${econSign}${deltas.econ_rate}) होगी।`;
+      if (isBowlerTm && projected.wkts_per_100 != null) {
+        const wSign = deltas.wkts_per_100 >= 0 ? '+' : '';
+        const eSign = deltas.econ_rate >= 0 ? '+' : '';
+        summary = `अगर ${hiName} का ${toHindiEra(sourceSide.era)} वाला बॉलिंग दबदबा ${toHindiEra(targetEraId)} की टी20 पिचों में लाया जाए, तो उनके अनुमानित विकेट ${projected.wkts_per_100} प्रति 100 बॉल (${wSign}${deltas.wkts_per_100}) और इकोनॉमी ${projected.econ_rate} (${eSign}${deltas.econ_rate}) होगी।`;
+      } else if (isKeeperTm) {
+        const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
+        const dSign = deltas.keep_dismissals >= 0 ? '+' : '';
+        summary = `अगर ${hiName} को ${toHindiEra(targetEraId)} के क्रिकेट में लाया जाए, तो उनका अनुमानित स्ट्राइक रेट ${projected.sr_per_100} (${srSign}${deltas.sr_per_100}) और कीपिंग डिस्मिसल ${projected.keep_dismissals} प्रति 10 मैच (${dSign}${deltas.keep_dismissals}) होंगे।`;
+      } else {
+        const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
+        const bSign = deltas.boundary_pct >= 0 ? '+' : '';
+        summary = `अगर ${hiName} का ${toHindiEra(sourceSide.era)} वाला दबदबा ${toHindiEra(targetEraId)} की टी20 स्कोरिंग में लाया जाए, तो उनका अनुमानित स्ट्राइक रेट ${projected.sr_per_100} (${srSign}${deltas.sr_per_100}) और बाउंड्री रेट ${projected.boundary_pct}% (${bSign}${deltas.boundary_pct}%) होगा।`;
+      }
     } else {
       const ptsSign = deltas.pts_per_100 >= 0 ? '+' : '';
       const threeSign = deltas.three_pt_rate >= 0 ? '+' : '';
@@ -975,9 +1199,19 @@ export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
   } else if (sameEra) {
     summary = `${sourceSide.era} ${pluralizeArchetype(sourceSide.label)} are already in the ${targetEraId} baseline — pick two different decades to simulate a cross-era time jump.`;
   } else if (cfg.id === 'cricket') {
-    const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
-    const econSign = deltas.econ_rate >= 0 ? '+' : '';
-    summary = `Drop ${sourceSide.shortName}'s ${sourceSide.era} dominance into ${targetEraId} T20-era scoring conditions and they project to ${projected.sr_per_100} SR (${srSign}${deltas.sr_per_100}) with ${projected.econ_rate} economy (${econSign}${deltas.econ_rate}).`;
+    if (isBowlerTm && projected.wkts_per_100 != null) {
+      const wSign = deltas.wkts_per_100 >= 0 ? '+' : '';
+      const eSign = deltas.econ_rate >= 0 ? '+' : '';
+      summary = `Drop ${sourceSide.shortName}'s ${sourceSide.era} bowling dominance into ${targetEraId} conditions and they project to ${projected.wkts_per_100} Wkts/100 (${wSign}${deltas.wkts_per_100}) with ${projected.econ_rate} economy (${eSign}${deltas.econ_rate}).`;
+    } else if (isKeeperTm) {
+      const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
+      const dSign = deltas.keep_dismissals >= 0 ? '+' : '';
+      summary = `Drop ${sourceSide.shortName}'s ${sourceSide.era} keeping & batting profile into ${targetEraId} cricket and they project to ${projected.sr_per_100} SR (${srSign}${deltas.sr_per_100}) with ${projected.keep_dismissals} dismissals per 10 matches (${dSign}${deltas.keep_dismissals}).`;
+    } else {
+      const srSign = deltas.sr_per_100 >= 0 ? '+' : '';
+      const bSign = deltas.boundary_pct >= 0 ? '+' : '';
+      summary = `Drop ${sourceSide.shortName}'s ${sourceSide.era} dominance into ${targetEraId} T20-era scoring conditions and they project to ${projected.sr_per_100} SR (${srSign}${deltas.sr_per_100}) with ${projected.boundary_pct}% boundaries (${bSign}${deltas.boundary_pct}%).`;
+    }
   } else {
     const ptsSign = deltas.pts_per_100 >= 0 ? '+' : '';
     const threeSign = deltas.three_pt_rate >= 0 ? '+' : '';
@@ -990,6 +1224,7 @@ export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
     sourceLabel: sourceSide.label,
     targetEra: targetEraId,
     sameEra,
+    displayKeys,
     projected,
     deltas,
     summary,
@@ -997,11 +1232,12 @@ export function computeEraTranslation(sourceSide, targetEraId, lang = 'en') {
 }
 
 export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang || 'en') {
-  const { sideA, sideB, score, insight, sportConfig } = duel;
+  const { sideA, sideB, score, insight, sportConfig, comparisonMode } = duel;
   const cfg = sportConfig || getSportConfig(duel.sportId || 'nba');
   const starA = sideA.headliner || sideA.exemplars[0];
   const starB = sideB.headliner || sideB.exemplars[0];
   const isSameArch = sideA.slug === sideB.slug;
+  const modeId = comparisonMode?.id || (cfg.id === 'cricket' ? resolveCricketComparisonMode(sideA, sideB) : null);
 
   if (lang === 'hi') {
     const hiA = toHindiName(starA);
@@ -1010,7 +1246,34 @@ export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang ||
     const eraB = toHindiEra(sideB.era);
     const lblA = toHindiArchetype(sideA.slug, sideA.label);
     const lblB = toHindiArchetype(sideB.slug, sideB.label);
-    const hiInsight = duel.lang === 'hi' ? insight : generateInsight(sideA, sideB, cfg.id, 'hi');
+    const hiInsight = duel.lang === 'hi' ? insight : generateInsight(sideA, sideB, cfg.id, 'hi', modeId);
+
+    const hiModePhrase = {
+      batting: '6 प्योर बैटिंग स्किल्स',
+      bowling: '6 प्योर बॉलिंग स्किल्स',
+      keeping: 'कीपिंग और बैटिंग की 6 स्किल्स',
+      allround: 'बैटिंग और बॉलिंग की 6 ऑलराउंड स्किल्स',
+      clash: 'बैट बनाम बॉल के 6 फेज़ और इम्पैक्ट स्किल्स',
+    }[modeId] || '6 मुख्य क्रिकेट स्किल्स';
+
+    const hiStatHighlight = (() => {
+      if (cfg.id !== 'cricket') {
+        return `स्कोरिंग ${sideA.metrics.pts_per_100} बनाम ${sideB.metrics.pts_per_100} रही`;
+      }
+      if (modeId === 'batting') {
+        return `स्ट्राइक रेट ${sideA.metrics.sr_per_100} बनाम ${sideB.metrics.sr_per_100} और बैटिंग औसत ${sideA.metrics.bat_avg} बनाम ${sideB.metrics.bat_avg} रहा`;
+      }
+      if (modeId === 'bowling') {
+        return `विकेट ${sideA.metrics.wkts_per_100} बनाम ${sideB.metrics.wkts_per_100} प्रति 100 बॉल और इकोनॉमी ${sideA.metrics.econ_rate} बनाम ${sideB.metrics.econ_rate} रही`;
+      }
+      if (modeId === 'keeping') {
+        return `स्ट्राइक रेट ${sideA.metrics.sr_per_100} बनाम ${sideB.metrics.sr_per_100} और कीपिंग डिस्मिसल ${sideA.metrics.keep_dismissals} बनाम ${sideB.metrics.keep_dismissals} प्रति 10 मैच रहे`;
+      }
+      if (modeId === 'clash') {
+        return `पॉवरप्ले स्कोर ${sideA.metrics.pp_battle} बनाम ${sideB.metrics.pp_battle} और डेथ-ओवर क्लच ${sideA.metrics.death_index} बनाम ${sideB.metrics.death_index} रहा`;
+      }
+      return `स्ट्राइक रेट ${sideA.metrics.sr_per_100} बनाम ${sideB.metrics.sr_per_100} और इकोनॉमी ${sideA.metrics.econ_rate} बनाम ${sideB.metrics.econ_rate} रही`;
+    })();
 
     const leaderHi =
       score.winsA > score.winsB
@@ -1026,8 +1289,8 @@ export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang ||
         : `${hiA} बनाम ${hiB} — जब ${eraA} का ${lblA}, ${eraB} के ${lblB} से भिड़े तो कौन जीतेगा?`;
 
       const analysis = cfg.id === 'cricket'
-        ? `सिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों दौर के खिलाड़ियों को प्रति 100 बॉल पर बराबर किया और 6 मुख्य क्रिकेट स्किल्स में रैंक किया। रडार पर ${leaderHi}, जहाँ स्ट्राइक रेट ${sideA.metrics.sr_per_100} बनाम ${sideB.metrics.sr_per_100} और इकोनॉमी ${sideA.metrics.econ_rate} बनाम ${sideB.metrics.econ_rate} रही।`
-        : `सिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों दौर के खिलाड़ियों को प्रति 100 पोज़ेशन पर बराबर किया और 6 मुख्य स्किल्स में रैंक किया। रडार पर ${leaderHi}, जहाँ स्कोरिंग ${sideA.metrics.pts_per_100} बनाम ${sideB.metrics.pts_per_100} रही।`;
+        ? `सिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों दौर के खिलाड़ियों को प्रति 100 बॉल पर बराबर किया और ${hiModePhrase} में रैंक किया। रडार पर ${leaderHi}, जहाँ ${hiStatHighlight}।`
+        : `सिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों दौर के खिलाड़ियों को प्रति 100 पोज़ेशन पर बराबर किया और 6 मुख्य स्किल्स में रैंक किया। रडार पर ${leaderHi}, जहाँ ${hiStatHighlight}।`;
 
       const ending = `और क्या आप जानते हैं? ${hiInsight} कमेंट में बताओ — आप किसे चुनोगे?`;
       text = `${hook}\n\n${analysis}\n\n${ending}`;
@@ -1037,7 +1300,7 @@ export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang ||
         : `${hiA} बनाम ${hiB} — ${eraA} का ${lblA} बनाम ${eraB} का ${lblB}।`;
 
       const analysis = cfg.id === 'cricket'
-        ? `प्रति 100 बॉल की 6 क्रिकेट स्किल्स में ${leaderHi}।`
+        ? `${hiModePhrase} में ${leaderHi}।`
         : `पेस-एडजस्टेड 6 स्किल्स में ${leaderHi}।`;
 
       const ending = `क्या आप जानते हैं? ${hiInsight} आप किसे चुनोगे?`;
@@ -1056,7 +1319,34 @@ export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang ||
         ? `${sideB.shortName}'s ${sideB.era} blueprint takes ${score.winsB} of 6 skill categories`
         : `${sideA.shortName} and ${sideB.shortName}'s eras split the six-skill radar dead even`;
 
-  const enInsight = duel.lang === 'en' ? insight : generateInsight(sideA, sideB, cfg.id, 'en');
+  const enInsight = duel.lang === 'en' ? insight : generateInsight(sideA, sideB, cfg.id, 'en', modeId);
+
+  const enModePhrase = {
+    batting: 'six pure batting skills',
+    bowling: 'six pure bowling skills',
+    keeping: 'six combined batting and wicketkeeping skills',
+    allround: 'six all-round batting and bowling skills',
+    clash: 'six phase-by-phase Bat versus Ball impact skills',
+  }[modeId] || 'six core cricket skills';
+
+  const enStatHighlight = (() => {
+    if (cfg.id !== 'cricket') {
+      return `scoring ${sideA.metrics.pts_per_100} versus ${sideB.metrics.pts_per_100} per hundred possessions`;
+    }
+    if (modeId === 'batting') {
+      return `a ${sideA.metrics.sr_per_100} versus ${sideB.metrics.sr_per_100} strike rate and ${sideA.metrics.bat_avg} versus ${sideB.metrics.bat_avg} batting average`;
+    }
+    if (modeId === 'bowling') {
+      return `${sideA.metrics.wkts_per_100} versus ${sideB.metrics.wkts_per_100} wickets per 100 balls and ${sideA.metrics.econ_rate} versus ${sideB.metrics.econ_rate} economy`;
+    }
+    if (modeId === 'keeping') {
+      return `a ${sideA.metrics.sr_per_100} versus ${sideB.metrics.sr_per_100} strike rate and ${sideA.metrics.keep_dismissals} versus ${sideB.metrics.keep_dismissals} dismissals per 10 matches`;
+    }
+    if (modeId === 'clash') {
+      return `Powerplay ratings of ${sideA.metrics.pp_battle} versus ${sideB.metrics.pp_battle} and death-overs clutch scores of ${sideA.metrics.death_index} versus ${sideB.metrics.death_index}`;
+    }
+    return `a ${sideA.metrics.sr_per_100} versus ${sideB.metrics.sr_per_100} strike rate and ${sideA.metrics.econ_rate} versus ${sideB.metrics.econ_rate} economy`;
+  })();
 
   let text = '';
   if (duration >= 30) {
@@ -1065,8 +1355,8 @@ export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang ||
       : `${starA} versus ${starB} — what happens when a ${sideA.era} ${sideA.label} clashes with a ${sideB.era} ${sideB.label}?`;
 
     const analysis = cfg.id === 'cricket'
-      ? `Instead of arguing over highlights, we normalized every player in both eras ${cfg.unitLabel} and ranked them across six core cricket skills. On the radar, ${leader}, with a ${sideA.metrics.sr_per_100} versus ${sideB.metrics.sr_per_100} strike rate and ${sideA.metrics.econ_rate} versus ${sideB.metrics.econ_rate} economy.`
-      : `Instead of arguing over highlights, we adjusted every player in both eras ${cfg.unitLabel} and ranked them across six core skills. On the radar, ${leader}, scoring ${sideA.metrics.pts_per_100} versus ${sideB.metrics.pts_per_100} per hundred possessions.`;
+      ? `Instead of arguing over highlights, we normalized every player in both eras ${cfg.unitLabel} and ranked them across ${enModePhrase}. On the radar, ${leader}, with ${enStatHighlight}.`
+      : `Instead of arguing over highlights, we adjusted every player in both eras ${cfg.unitLabel} and ranked them across six core skills. On the radar, ${leader}, ${enStatHighlight}.`;
 
     const ending = `And did you know? ${enInsight} Drop who you're taking in the comments!`;
     text = `${hook}\n\n${analysis}\n\n${ending}`;
@@ -1076,7 +1366,7 @@ export function generateVoiceoverScript(duel, duration = 15, lang = duel.lang ||
       : `${starA} versus ${starB} — ${sideA.era} ${sideA.label} against a ${sideB.era} ${sideB.label}.`;
 
     const analysis = cfg.id === 'cricket'
-      ? `Normalized per 100 balls across six skills, ${leader}.`
+      ? `Normalized across ${enModePhrase}, ${leader}.`
       : `Pace-adjusted across six skills, ${leader}.`;
     const ending = `Did you know? ${enInsight} Who you got?`;
     text = `${hook} ${analysis} ${ending}`;

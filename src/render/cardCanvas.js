@@ -311,7 +311,9 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   ctx.fillStyle = palette.muted;
   ctx.font = `700 18px ${mono}`;
   ctx.textAlign = 'left';
-  const mastheadText = duel.sportConfig?.masthead || 'ARCHETYPE ARENA  ·  ERA DUEL';
+  const mastheadText = duel.comparisonMode?.cardTag
+    ? `ARCHETYPE ARENA  ·  ${duel.comparisonMode.cardTag}`
+    : (duel.sportConfig?.masthead || 'ARCHETYPE ARENA  ·  ERA DUEL');
   ctx.fillText(mastheadText, padX, headerY);
 
   const splitTag = duel.sportConfig?.splitShort?.[duel.split]
@@ -604,7 +606,7 @@ export function renderInstagramCard(canvas, duel, options = {}) {
   // --- Visual Comparison Bar Stat Modules (4 Tiles with Odometer Roll + Bars) ---
   const stripY = radarBoxY + radarBoxH + (isReel ? 20 : 18);
   const stripH = isReel ? 156 : 138;
-  const tileDefs = duel.sportConfig?.cardTileKeys || [
+  const tileDefs = duel.cardTileKeys || duel.sportConfig?.cardTileKeys || [
     { key: 'pts_per_100', label: 'PTS / 100', plain: 'SCORING', suffix: '' },
     { key: 'ortg', label: 'OFF RATING', plain: 'OFFENSE', suffix: '' },
     { key: 'drtg', label: 'DEF RATING', plain: 'DEFENSE ↓', suffix: '' },

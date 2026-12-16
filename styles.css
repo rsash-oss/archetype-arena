@@ -1216,6 +1216,38 @@ body {
   gap: 8px;
 }
 
+.mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin: -4px 0 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(13, 120, 133, 0.12);
+  border: 1px solid rgba(13, 120, 133, 0.28);
+  color: var(--accent-b);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.voice-delivery-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-delivery-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .script-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
