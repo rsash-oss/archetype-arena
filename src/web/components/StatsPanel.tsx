@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Link2 } from 'lucide-react';
+import { Calendar, Check, ExternalLink, Link2, Sparkles } from 'lucide-react';
 import type { AxisComparisonRow, DuelResult, LangId } from '@core/types';
 import { computeEraTranslation } from '@core/engine/duelEngine';
 import { RadarChart } from '@web/components/RadarChart';
+import type { LiveFactCard, OnThisDayFact } from '@web/services/factsService';
+
+export type FactSlot = 'A' | 'B' | 'otd';
 
 interface StatsPanelProps {
   duel: DuelResult;
@@ -10,6 +13,11 @@ interface StatsPanelProps {
   plainEnglish: boolean;
   activeAxisKey: string;
   onSelectAxis: (key: string) => void;
+  factA: LiveFactCard;
+  factB: LiveFactCard;
+  onThisDay: OnThisDayFact;
+  activeFactSlot: FactSlot;
+  onSelectFactSlot: (slot: FactSlot) => void;
   showShareButton?: boolean;
   onCopyLink?: () => void;
 }
@@ -20,6 +28,11 @@ export function StatsPanel({
   plainEnglish,
   activeAxisKey,
   onSelectAxis,
+  factA,
+  factB,
+  onThisDay,
+  activeFactSlot,
+  onSelectFactSlot,
   showShareButton = false,
   onCopyLink,
 }: StatsPanelProps) {
@@ -45,31 +58,62 @@ export function StatsPanel({
     : { raw: cfg.rawModeLabel, percentile: 'Percentile', zscore: 'Z-Score' };
 
   return (
-    <section className="surface-card" aria-label="Player comparison radar, stats, and Era Time-Machine">
-      <div className="card-head-row">
-        <h2 className="card-title">
-          {plainEnglish
-            ? `${duel.sideA.headliner} vs. ${duel.sideB.headliner}`
-            : `${cfg.label} Era-Adjusted Profile`}
-        </h2>
-        <div className="inline-row">
-          <span className="card-score">
-            {duel.sideA.shortName} {duel.score.winsA} – {duel.score.winsB} {duel.sideB.shortName}
-          </span>
-          {showShareButton && onCopyLink && (
-            <button type="button" className="btn-secondary" onClick={onCopyLink}>
-              <Link2 size={13} />
-              Share Link
-            </button>
-          )}
+    <section className="surface-card" aria-label="Player comparison radar, stats, live trivia, and Era Time-Machine">
+      {/* Modern Head-to-Head Hero Scoreboard */}
+      <div className="h2h-banner">
+        <div className="h2h-player is-a">
+          <div className="h2h-crest is-a">{duel.sideA.initials}</div>
+          <div className="h2h-meta">
+            <div className="h2h-name-row">
+              <strong className="h2h-name">{duel.sideA.headliner}</strong>
+              <span className="ovr-pill is-a">OVR {duel.sideA.ovr}</span>
+            </div>
+            <span className="h2h-sub">
+              {duel.sideA.countryOrTeam} · {duel.sideA.era} · {duel.sideA.label}
+            </span>
+          </div>
+        </div>
+
+        <div className="h2h-score-center">
+          <div className="h2h-score-num">
+            <span className="val-a">{duel.score.winsA}</span>
+            <span className="h2h-dash">—</span>
+            <span className="val-b">{duel.score.winsB}</span>
+          </div>
+          <span className="h2h-score-caption">6-SKILL RADAR</span>
+        </div>
+
+        <div className="h2h-player is-b">
+          <div className="h2h-meta is-right">
+            <div className="h2h-name-row is-right">
+              <span className="ovr-pill is-b">OVR {duel.sideB.ovr}</span>
+              <strong className="h2h-name">{duel.sideB.headliner}</strong>
+            </div>
+            <span className="h2h-sub">
+              {duel.sideB.countryOrTeam} · {duel.sideB.era} · {duel.sideB.label}
+            </span>
+          </div>
+          <div className="h2h-crest is-b">{duel.sideB.initials}</div>
         </div>
       </div>
 
-      {duel.comparisonMode && (
-        <div id="mode-badge" className="mode-badge">
-          {duel.comparisonMode.badge}
-        </div>
-      )}
+      <div className="card-head-row">
+        {duel.comparisonMode ? (
+          <div id="mode-badge" className="mode-badge" style={{ marginTop: 0 }}>
+            {duel.comparisonMode.badge}
+          </div>
+        ) : (
+          <span className="mode-badge" style={{ marginTop: 0 }}>
+            NBA 6-Skill Era-Adjusted Radar
+          </span>
+        )}
+        {showShareButton && onCopyLink && (
+          <button type="button" className="btn-secondary" onClick={onCopyLink}>
+            <Link2 size={13} />
+            Share Link
+          </button>
+        )}
+      </div>
 
       <RadarChart
         duel={duel}
@@ -83,6 +127,112 @@ export function StatsPanel({
           {lang === 'hi' ? 'क्या आप जानते हैं? (Did You Know?)' : 'Did You Know?'}
         </div>
         <p className="insight-body">{duel.insight}</p>
+      </div>
+
+      {/* Player Spotlight & Live Sports Trivia (Wikipedia + Wikimedia On-This-Day API) */}
+      <div className="trivia-panel" aria-label="Player spotlight and live sports trivia">
+        <div className="card-head-row">
+          <div>
+            <div className="tm-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Sparkles size={12} />
+              Player Spotlight &amp; Live Trivia
+            </div>
+            <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
+              Click any fact to inject it into your voiceover script
+            </h3>
+          </div>
+          <span className="status-pill">FREE OPEN APIs</span>
+        </div>
+
+        <div className="trivia-grid">
+          <div className={`trivia-item ${activeFactSlot === 'A' ? 'is-selected is-a' : ''}`}>
+            <div className="trivia-item-head">
+              <span className="trivia-tag is-a">
+                {duel.sideA.shortName} · {factA.source}
+              </span>
+              <div className="inline-row" style={{ gap: 6 }}>
+                {factA.url && (
+                  <a
+                    href={factA.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="trivia-link"
+                    title="Open Wikipedia article"
+                  >
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className={`trivia-use-btn ${activeFactSlot === 'A' ? 'is-active' : ''}`}
+                  onClick={() => onSelectFactSlot('A')}
+                >
+                  {activeFactSlot === 'A' ? <><Check size={11} /> In Script</> : 'Use in Script'}
+                </button>
+              </div>
+            </div>
+            <p className="trivia-text">{factA.text}</p>
+          </div>
+
+          <div className={`trivia-item ${activeFactSlot === 'B' ? 'is-selected is-b' : ''}`}>
+            <div className="trivia-item-head">
+              <span className="trivia-tag is-b">
+                {duel.sideB.shortName} · {factB.source}
+              </span>
+              <div className="inline-row" style={{ gap: 6 }}>
+                {factB.url && (
+                  <a
+                    href={factB.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="trivia-link"
+                    title="Open Wikipedia article"
+                  >
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className={`trivia-use-btn ${activeFactSlot === 'B' ? 'is-active' : ''}`}
+                  onClick={() => onSelectFactSlot('B')}
+                >
+                  {activeFactSlot === 'B' ? <><Check size={11} /> In Script</> : 'Use in Script'}
+                </button>
+              </div>
+            </div>
+            <p className="trivia-text">{factB.text}</p>
+          </div>
+
+          <div className={`trivia-item is-otd ${activeFactSlot === 'otd' ? 'is-selected' : ''}`}>
+            <div className="trivia-item-head">
+              <span className="trivia-tag is-otd">
+                <Calendar size={11} />
+                On This Day ({onThisDay.year}) · {onThisDay.source}
+              </span>
+              <div className="inline-row" style={{ gap: 6 }}>
+                {onThisDay.url && (
+                  <a
+                    href={onThisDay.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="trivia-link"
+                    title="Open event source"
+                  >
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className={`trivia-use-btn ${activeFactSlot === 'otd' ? 'is-active' : ''}`}
+                  onClick={() => onSelectFactSlot('otd')}
+                >
+                  {activeFactSlot === 'otd' ? <><Check size={11} /> In Script</> : 'Use in Script'}
+                </button>
+              </div>
+            </div>
+            <p className="trivia-text">{onThisDay.text}</p>
+          </div>
+        </div>
       </div>
 
       <div>

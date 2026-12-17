@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LangId, SplitId, SportId, TierId } from '@core/types';
 import { APP_CONFIG } from '@config/appConfig';
+import { FALLBACK_SPORT_HISTORY, getCuratedPlayerFact } from '@config/playerFacts';
 import { getSportConfig } from '@core/sports/registry';
-import { buildDuel, parseDuelFromQuery } from '@core/engine/duelEngine';
+import { buildDuel, getPlayerById, parseDuelFromQuery } from '@core/engine/duelEngine';
+import {
+  fetchOnThisDayFact,
+  fetchPlayerFact,
+  type LiveFactCard,
+  type OnThisDayFact,
+} from '@web/services/factsService';
 import { useAuth } from '@web/context/AuthContext';
 import { Header } from '@web/components/Header';
 import { PlayerSelector } from '@web/components/PlayerSelector';
-import { StatsPanel } from '@web/components/StatsPanel';
+import { StatsPanel, type FactSlot } from '@web/components/StatsPanel';
 import { BroadcastStudio } from '@web/components/BroadcastStudio';
 import { ViewerGateCard } from '@web/components/ViewerGateCard';
 
@@ -26,6 +33,7 @@ export function App() {
   const [plainEnglish, setPlainEnglish] = useState<boolean>(true);
   const [activeAxisKey, setActiveAxisKey] = useState<string>('');
   const [shareToast, setShareToast] = useState<string>('');
+  const [activeFactSlot, setActiveFactSlot] = useState<FactSlot>('A');
 
   const duel = useMemo(
     () =>
@@ -45,6 +53,74 @@ export function App() {
   const resolvedAxisKey = duel.axisComparison.some((a) => a.key === activeAxisKey)
     ? activeAxisKey
     : duel.axisComparison[0].key;
+
+  const recA = useMemo(() => getPlayerById(playerA, sport), [playerA, sport]);
+  const recB = useMemo(() => getPlayerById(playerB, sport), [playerB, sport]);
+
+  const [factA, setFactA] = useState<LiveFactCard>(() => ({
+    text: getCuratedPlayerFact(recA, lang),
+    source: 'Curated Fact',
+  }));
+  const [factB, setFactB] = useState<LiveFactCard>(() => ({
+    text: getCuratedPlayerFact(recB, lang),
+    source: 'Curated Fact',
+  }));
+  const [onThisDay, setOnThisDay] = useState<OnThisDayFact>(() => {
+    const pool = FALLBACK_SPORT_HISTORY[sport] || FALLBACK_SPORT_HISTORY.cricket;
+    const pick = pool[new Date().getDate() % pool.length];
+    return {
+      year: pick.year,
+      text: lang === 'hi' ? pick.hi : pick.en,
+      source: 'Era Archive',
+    };
+  });
+
+  // Immediately show curated facts, then asynchronously enrich via free Wikipedia & Wikimedia APIs
+  useEffect(() => {
+    let cancelled = false;
+    setFactA({ text: getCuratedPlayerFact(recA, lang), source: 'Curated Fact' });
+    setFactB({ text: getCuratedPlayerFact(recB, lang), source: 'Curated Fact' });
+
+    fetchPlayerFact(recA, lang).then((card) => {
+      if (!cancelled) setFactA(card);
+    });
+    fetchPlayerFact(recB, lang).then((card) => {
+      if (!cancelled) setFactB(card);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [recA, recB, lang]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const pool = FALLBACK_SPORT_HISTORY[sport] || FALLBACK_SPORT_HISTORY.cricket;
+    const pick = pool[new Date().getDate() % pool.length];
+    setOnThisDay({
+      year: pick.year,
+      text: lang === 'hi' ? pick.hi : pick.en,
+      source: 'Era Archive',
+    });
+
+    fetchOnThisDayFact(sport, lang).then((item) => {
+      if (!cancelled) setOnThisDay(item);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sport, lang]);
+
+  const selectedFactText = useMemo(() => {
+    if (activeFactSlot === 'B') return factB.text;
+    if (activeFactSlot === 'otd') {
+      return lang === 'hi'
+        ? `इतिहास में आज (${onThisDay.year}): ${onThisDay.text}`
+        : `On this day in ${onThisDay.year}: ${onThisDay.text}`;
+    }
+    return factA.text;
+  }, [activeFactSlot, factA.text, factB.text, onThisDay, lang]);
 
   // Sync deep-link query parameters
   useEffect(() => {
@@ -151,6 +227,11 @@ export function App() {
           plainEnglish={plainEnglish}
           activeAxisKey={resolvedAxisKey}
           onSelectAxis={setActiveAxisKey}
+          factA={factA}
+          factB={factB}
+          onThisDay={onThisDay}
+          activeFactSlot={activeFactSlot}
+          onSelectFactSlot={setActiveFactSlot}
           showShareButton={!canAccessStudio}
           onCopyLink={handleCopyLink}
         />
@@ -160,6 +241,9 @@ export function App() {
             duel={duel}
             lang={lang}
             plainEnglish={plainEnglish}
+            selectedFactText={selectedFactText}
+            activeFactSlot={activeFactSlot}
+            onSelectFactSlot={setActiveFactSlot}
             onCopyLink={handleCopyLink}
           />
         )}

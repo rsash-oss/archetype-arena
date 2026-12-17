@@ -204,3 +204,54 @@ describe('Verified Audio Engine Catalogs & Multi-Track Music Mixer', () => {
     expect(srt).toMatch(/^1\n00:00:00,000 -->/);
   });
 });
+
+describe('Configurable 15 Script Templates & Bilingual Player Facts', () => {
+  it('generates distinct, clean scripts for all 15 templates in both Hindi and English with zero leftover placeholders', async () => {
+    const { SCRIPT_TEMPLATES } = await import('@config/scriptTemplates');
+    const { getCuratedPlayerFact } = await import('@config/playerFacts');
+
+    expect(SCRIPT_TEMPLATES.length).toBe(15);
+
+    const duelHi = buildDuel({ sport: 'cricket', lang: 'hi', playerA: 'ms-dhoni', playerB: 'rishabh-pant' });
+    const duelEn = buildDuel({ sport: 'nba', lang: 'en', playerA: 'michael-jordan', playerB: 'victor-wembanyama' });
+
+    const hiOutputs = new Set<string>();
+    const enOutputs = new Set<string>();
+
+    for (const tpl of SCRIPT_TEMPLATES) {
+      const voHi = generateVoiceoverScript(duelHi, 15, 'hi', { templateId: tpl.id, includeFact: false });
+      const voEn = generateVoiceoverScript(duelEn, 30, 'en', { templateId: tpl.id, includeFact: true });
+
+      expect(voHi.text).not.toMatch(/\{\{.*\}\}/);
+      expect(voEn.text).not.toMatch(/\{\{.*\}\}/);
+      expect(voHi.text.length).toBeGreaterThan(40);
+      expect(voEn.text.length).toBeGreaterThan(80);
+      hiOutputs.add(voHi.text);
+      enOutputs.add(voEn.text);
+    }
+
+    expect(hiOutputs.size).toBe(15);
+    expect(enOutputs.size).toBe(15);
+
+    // Optional fact toggle check
+    const customFact = 'MS Dhoni recorded a 0.08 second stumping.';
+    const withFact = generateVoiceoverScript(duelHi, 15, 'en', {
+      templateId: 'debate-hook',
+      includeFact: true,
+      funFactText: customFact,
+    });
+    const withoutFact = generateVoiceoverScript(duelHi, 15, 'en', {
+      templateId: 'debate-hook',
+      includeFact: false,
+      funFactText: customFact,
+    });
+    expect(withFact.text).toContain(customFact);
+    expect(withoutFact.text).not.toContain(customFact);
+
+    // Every single Cricket and NBA player has a valid bilingual fact fallback
+    for (const p of [...CRICKET_PLAYERS, ...NBA_PLAYERS]) {
+      expect(getCuratedPlayerFact(p, 'en').length).toBeGreaterThan(20);
+      expect(getCuratedPlayerFact(p, 'hi').length).toBeGreaterThan(20);
+    }
+  });
+});

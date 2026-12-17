@@ -210,19 +210,19 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
   const isDark = theme === 'broadcast';
   const palette = isDark
     ? {
-        bg: '#0B0E14',
-        surface: '#141923',
-        surfaceElevated: '#1B2230',
-        border: '#273142',
-        ink: '#F8FAFC',
-        muted: '#94A3B8',
-        ring: '#242F40',
-        ringMid: '#3E4F69',
-        accentA: '#FF5E2B',
-        accentB: '#00D1DF',
-        pillBg: '#1F2736',
-        barTrack: '#222B3B',
-        captionBg: 'rgba(8, 11, 16, 0.92)',
+        bg: '#131720',
+        surface: '#1A1F2B',
+        surfaceElevated: '#212736',
+        border: '#2D3648',
+        ink: '#E2E7F0',
+        muted: '#94A2B8',
+        ring: '#273142',
+        ringMid: '#3E4C66',
+        accentA: '#D97248',
+        accentB: '#48A9B0',
+        pillBg: '#232B3A',
+        barTrack: '#252E3F',
+        captionBg: 'rgba(15, 19, 27, 0.92)',
       }
     : {
         bg: '#F4F1EA',
@@ -266,15 +266,15 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
   ctx.fillRect(0, 0, W, H);
 
   if (isDark) {
-    const glowA = ctx.createRadialGradient(padX + 120, topOffset + 220, 10, padX + 120, topOffset + 220, 560);
-    glowA.addColorStop(0, 'rgba(255, 94, 43, 0.17)');
-    glowA.addColorStop(1, 'rgba(255, 94, 43, 0)');
+    const glowA = ctx.createRadialGradient(padX + 120, topOffset + 220, 10, padX + 120, topOffset + 220, 540);
+    glowA.addColorStop(0, 'rgba(217, 114, 72, 0.075)');
+    glowA.addColorStop(1, 'rgba(217, 114, 72, 0)');
     ctx.fillStyle = glowA;
     ctx.fillRect(0, 0, W, H);
 
-    const glowB = ctx.createRadialGradient(W - padX - 120, topOffset + 240, 10, W - padX - 120, topOffset + 240, 560);
-    glowB.addColorStop(0, 'rgba(0, 209, 223, 0.15)');
-    glowB.addColorStop(1, 'rgba(0, 209, 223, 0)');
+    const glowB = ctx.createRadialGradient(W - padX - 120, topOffset + 240, 10, W - padX - 120, topOffset + 240, 540);
+    glowB.addColorStop(0, 'rgba(72, 169, 176, 0.065)');
+    glowB.addColorStop(1, 'rgba(72, 169, 176, 0)');
     ctx.fillStyle = glowB;
     ctx.fillRect(0, 0, W, H);
   }
@@ -494,7 +494,7 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
 
   const cx = W / 2;
   const cy = radarBoxY + radarBoxH / 2 + 24;
-  const maxR = (isReel ? 178 : 154) * (0.86 + 0.14 * pRadarZoom);
+  const maxR = (isReel ? 166 : 144) * (0.86 + 0.14 * pRadarZoom);
   const axes = duel.axisComparison;
   const count = axes.length;
 
@@ -513,7 +513,7 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
     });
     ctx.closePath();
     if (pct === 100 && isDark) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+      ctx.fillStyle = 'rgba(226, 231, 240, 0.02)';
       ctx.fill();
     }
     ctx.strokeStyle = pct === 50 ? palette.ringMid : palette.ring;
@@ -532,20 +532,22 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    const lbl = polar(idx, 124);
+    const lbl = polar(idx, 122);
     const isTop = idx === 0;
     const isBottom = idx === 3;
     ctx.textAlign = isTop || isBottom ? 'center' : lbl.x > cx ? 'left' : 'right';
-    const yOff = isTop ? -14 : isBottom ? 12 : 2;
+    const yOff = isTop ? -16 : isBottom ? 14 : 0;
     const axisName = (plainEnglish ? axis.plainShort || axis.short : axis.short).toUpperCase();
+    const maxLblW = isTop || isBottom ? 340 : 215;
 
     ctx.fillStyle = axis.winner === 'A' ? palette.accentA : axis.winner === 'B' ? palette.accentB : palette.ink;
-    ctx.font = `700 19px ${mono}`;
+    const axisSize = fitSingleLineFont(ctx, axisName, maxLblW, 18, 13, 700, mono);
+    ctx.font = `700 ${axisSize}px ${mono}`;
     ctx.fillText(axisName, lbl.x, lbl.y + yOff);
 
     const suffix = axis.unit === '%' ? '%' : '';
     ctx.fillStyle = palette.muted;
-    ctx.font = `600 17px ${sans}`;
+    ctx.font = `600 16px ${sans}`;
     ctx.fillText(`${axis.valA}${suffix} vs ${axis.valB}${suffix}`, lbl.x, lbl.y + yOff + 22);
   });
 
@@ -560,10 +562,10 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
       else ctx.lineTo(p.x, p.y);
     });
     ctx.closePath();
-    ctx.fillStyle = color + '38';
+    ctx.fillStyle = color + (isDark ? '28' : '30');
     ctx.fill();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 4.6;
+    ctx.lineWidth = 4.2;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
@@ -571,11 +573,11 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
       const animatedPct = 8 + (axis[field] - 8) * animFactor;
       const p = polar(idx, animatedPct);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.strokeStyle = palette.surface;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     });
     ctx.restore();
@@ -719,7 +721,7 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
       cap.words.forEach((w, idx) => {
         const up = w.toUpperCase();
         const isCurrent = idx === cap.activeIdx;
-        ctx.fillStyle = isCurrent ? palette.accentA : '#FFFFFF';
+        ctx.fillStyle = isCurrent ? palette.accentA : '#E2E7F0';
         ctx.fillText(up, cursorX, capY + capH / 2 + 1);
         cursorX += widths[idx] + gap;
       });

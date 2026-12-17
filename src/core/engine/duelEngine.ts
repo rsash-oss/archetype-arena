@@ -13,6 +13,8 @@ import type {
 } from '@core/types';
 import { getSportConfig } from '@core/sports/registry';
 import { CRICKET_ALL_METRICS, CRICKET_MODE_CONFIGS } from '@core/sports/cricketData';
+import { getScriptTemplate, PLAYER_CUSTOM_SCRIPTS } from '@config/scriptTemplates';
+import { getCuratedPlayerFact } from '@config/playerFacts';
 
 const NBA_SPLIT_MODS: Record<SplitId, Record<string, number>> = {
   regular: { pts_per_100: 1.0, ast_per_100: 1.0, reb_per_100: 1.0, stl_per_100: 1.0, blk_per_100: 1.0, three_pt_rate: 1.0, ortg: 0, drtg: 0 },
@@ -759,13 +761,79 @@ export function computeEraTranslation(
   };
 }
 
+export interface VoiceoverScriptOptions {
+  templateId?: string;
+  includeFact?: boolean;
+  funFactText?: string;
+  usePlayerHook?: boolean;
+}
+
+export interface VoiceoverScriptResult {
+  duration: number;
+  lang: LangId;
+  templateId: string;
+  templateName: string;
+  text: string;
+  wordCount: number;
+  estimatedSeconds: number;
+}
+
+function formatFactSnippet(raw: string, lang: LangId): string {
+  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const hasPrefix = lang === 'hi'
+    ? /^(दिलचस्प फैक्ट|क्या आप जानते|इतिहास में आज|खास बात)/i.test(clean)
+    : /^(fun fact|did you know|on this day|trivia)/i.test(clean);
+  const body = hasPrefix
+    ? clean
+    : lang === 'hi'
+      ? `दिलचस्प फैक्ट: ${clean}`
+      : `Fun fact: ${clean}`;
+  const endsWithPunct = /[।.?!]$/.test(body);
+  return `${body}${endsWithPunct ? '' : (lang === 'hi' ? '।' : '.')} `;
+}
+
+function applyTemplateTokens(templateStr: string, tokens: Record<string, string>): string {
+  let out = templateStr;
+  for (const [key, val] of Object.entries(tokens)) {
+    out = out.split(`{{${key}}}`).join(val);
+  }
+  return out
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ \n/g, '\n')
+    .replace(/\n /g, '\n')
+    .replace(/\s+([।.,?!])/g, '$1')
+    .trim();
+}
+
 export function generateVoiceoverScript(
   duel: DuelResult,
   duration: 15 | 30 = 15,
-  lang: LangId = duel.lang
-): { duration: number; lang: LangId; text: string; wordCount: number; estimatedSeconds: number } {
+  lang: LangId = duel.lang,
+  options: VoiceoverScriptOptions = {}
+): VoiceoverScriptResult {
   const { sideA, sideB, score, insight, sportConfig: cfg, comparisonMode } = duel;
   const modeId = comparisonMode?.id || (cfg.id === 'cricket' ? resolveCricketComparisonMode(sideA, sideB) : null);
+  const template = getScriptTemplate(options.templateId);
+  const shouldIncludeFact = options.includeFact ?? (template.id === 'trivia-lead');
+
+  const resolveRawFact = (): string => {
+    if (!shouldIncludeFact) return '';
+    if (options.funFactText && options.funFactText.trim()) {
+      return options.funFactText.trim();
+    }
+    const overrideA = PLAYER_CUSTOM_SCRIPTS[sideA.playerId];
+    const overrideB = PLAYER_CUSTOM_SCRIPTS[sideB.playerId];
+    const customFact = lang === 'hi'
+      ? (overrideA?.customFactHi || overrideB?.customFactHi)
+      : (overrideA?.customFactEn || overrideB?.customFactEn);
+    if (customFact) return customFact;
+    const playerRecA = getPlayerById(sideA.playerId, cfg.id);
+    return getCuratedPlayerFact(playerRecA, lang);
+  };
+
+  const formattedFact = formatFactSnippet(resolveRawFact(), lang);
+  const overrideA = PLAYER_CUSTOM_SCRIPTS[sideA.playerId];
 
   if (lang === 'hi') {
     const hiA = sideA.hiName;
@@ -809,12 +877,36 @@ export function generateVoiceoverScript(
         ? `${hiB} ने 6 में से ${score.winsB} स्किल्स अपने नाम किए`
         : `${hiA} और ${hiB} छहों स्किल्स में बिल्कुल बराबरी पर रहे`;
 
-    const text = duration >= 30
-      ? `${eraA} के ${hiA} बनाम ${eraB} के ${hiB} — असली आंकड़ों की टक्कर में कौन आगे निकलेगा?\n\nसिर्फ हाईलाइट्स पर बहस करने के बजाय हमने दोनों खिलाड़ियों को उनके दौर के हिसाब से बराबर किया और ${hiModePhrase} में रैंक किया। रडार पर ${leaderHi}, जहाँ ${hiStatHighlight}।\n\nऔर क्या आप जानते हैं? ${hiInsight} कमेंट में बताओ — आप किसे चुनोगे?`
-      : `${hiA} बनाम ${hiB} — ${eraA} की टक्कर ${eraB} से। ${hiModePhrase} में ${leaderHi}। क्या आप जानते हैं? ${hiInsight} आप किसे चुनोगे?`;
+    const rawTemplate = duration >= 30 ? template.hi30 : template.hi15;
+    let text = applyTemplateTokens(rawTemplate, {
+      playerA: hiA,
+      playerB: hiB,
+      shortA: hiA.split(' ').slice(-1)[0] || hiA,
+      shortB: hiB.split(' ').slice(-1)[0] || hiB,
+      eraA,
+      eraB,
+      modePhrase: hiModePhrase,
+      leader: leaderHi,
+      statHighlight: hiStatHighlight,
+      insight: hiInsight,
+      funFact: formattedFact,
+      unitLabel: cfg.id === 'cricket' ? 'प्रति 100 बॉल' : 'प्रति 100 पोज़ेशन',
+    });
+
+    if (options.usePlayerHook && duration >= 30 && overrideA?.hookHi && template.id !== 'trivia-lead') {
+      text = `${overrideA.hookHi}\n\n${text}`;
+    }
 
     const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
-    return { duration, lang: 'hi', text, wordCount, estimatedSeconds: Math.max(8, Math.round(wordCount / 2.45)) };
+    return {
+      duration,
+      lang: 'hi',
+      templateId: template.id,
+      templateName: template.name,
+      text,
+      wordCount,
+      estimatedSeconds: Math.max(8, Math.round(wordCount / 2.45)),
+    };
   }
 
   const enInsight = duel.lang === 'en' ? insight : generateInsight(sideA, sideB, cfg.id, 'en', modeId);
@@ -853,10 +945,34 @@ export function generateVoiceoverScript(
       ? `${sideB.shortName} takes ${score.winsB} of 6 skill categories`
       : `${sideA.shortName} and ${sideB.shortName} split the six-skill radar dead even`;
 
-  const text = duration >= 30
-    ? `${sideA.headliner} versus ${sideB.headliner} — who wins when you normalize both players across eras?\n\nInstead of arguing over highlights, we era-adjusted both stars ${cfg.unitLabel} and ranked them across ${enModePhrase}. On the radar, ${leader}, with ${enStatHighlight}.\n\nAnd did you know? ${enInsight} Drop who you're taking in the comments!`
-    : `${sideA.headliner} versus ${sideB.headliner} — ${sideA.era} against ${sideB.era}. Normalized across ${enModePhrase}, ${leader}. Did you know? ${enInsight} Who you got?`;
+  const rawTemplate = duration >= 30 ? template.en30 : template.en15;
+  let text = applyTemplateTokens(rawTemplate, {
+    playerA: sideA.headliner,
+    playerB: sideB.headliner,
+    shortA: sideA.shortName,
+    shortB: sideB.shortName,
+    eraA: sideA.era,
+    eraB: sideB.era,
+    modePhrase: enModePhrase,
+    leader,
+    statHighlight: enStatHighlight,
+    insight: enInsight,
+    funFact: formattedFact,
+    unitLabel: cfg.unitLabel,
+  });
+
+  if (options.usePlayerHook && duration >= 30 && overrideA?.hookEn && template.id !== 'trivia-lead') {
+    text = `${overrideA.hookEn}\n\n${text}`;
+  }
 
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
-  return { duration, lang: 'en', text, wordCount, estimatedSeconds: Math.max(8, Math.round(wordCount / 2.55)) };
+  return {
+    duration,
+    lang: 'en',
+    templateId: template.id,
+    templateName: template.name,
+    text,
+    wordCount,
+    estimatedSeconds: Math.max(8, Math.round(wordCount / 2.55)),
+  };
 }

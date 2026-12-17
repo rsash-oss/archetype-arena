@@ -8,10 +8,11 @@ interface RadarChartProps {
 }
 
 export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: RadarChartProps) {
-  const size = 400;
-  const cx = 200;
-  const cy = 200;
-  const maxR = 132;
+  const width = 560;
+  const height = 430;
+  const cx = width / 2;
+  const cy = height / 2 + 2;
+  const maxR = 112;
   const axes = duel.axisComparison;
   const count = axes.length;
 
@@ -33,8 +34,19 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
 
   return (
     <div className="radar-stage">
+      <div className="radar-legend" aria-hidden="true">
+        <span className="radar-legend-pill is-a">
+          <span className="side-dot is-a" />
+          {duel.sideA.headliner} ({duel.sideA.eraShort})
+        </span>
+        <span className="radar-legend-pill is-b">
+          <span className="side-dot is-b" />
+          {duel.sideB.headliner} ({duel.sideB.eraShort})
+        </span>
+      </div>
+
       <svg
-        viewBox={`0 0 ${size} ${size}`}
+        viewBox={`0 0 ${width} ${height}`}
         className="radar-svg"
         role="img"
         aria-label={`${duel.sideA.headliner} vs ${duel.sideB.headliner} 6-skill comparison radar`}
@@ -50,7 +62,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
             <polygon
               key={pct}
               points={pts}
-              fill="none"
+              fill={pct === 100 ? '#faf8f4' : 'none'}
               stroke={pct === 50 ? '#bfb7a8' : '#e2ddd3'}
               strokeWidth={pct === 50 ? 1.4 : 1}
               strokeDasharray={pct === 50 ? '4 4' : undefined}
@@ -60,9 +72,12 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
 
         {axes.map((axis, idx) => {
           const end = polar(idx, 100);
-          const lbl = polar(idx, 124);
-          const anchor = Math.abs(lbl.x - cx) < 12 ? 'middle' : lbl.x > cx ? 'start' : 'end';
-          const dy = lbl.y < cy - 22 ? -3 : lbl.y > cy + 22 ? 10 : 4;
+          const lbl = polar(idx, 126);
+          const isTop = idx === 0;
+          const isBottom = idx === 3;
+          const anchor = isTop || isBottom ? 'middle' : lbl.x > cx ? 'start' : 'end';
+          const xPad = isTop || isBottom ? 0 : lbl.x > cx ? 6 : -6;
+          const dy = isTop ? -14 : isBottom ? 14 : -1;
           const isActive = axis.key === activeAxis.key;
           const mainLbl = plainEnglish ? axis.plainShort || axis.short : axis.short;
           const subLbl = plainEnglish ? axis.plainLabel || axis.label : axis.label;
@@ -83,19 +98,19 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 strokeWidth={isActive ? 1.8 : 1}
               />
               <text
-                x={lbl.x}
+                x={lbl.x + xPad}
                 y={lbl.y + dy}
                 textAnchor={anchor}
                 fill={isActive ? '#cf461b' : '#11141a'}
                 fontFamily="var(--font-mono)"
-                fontSize="11"
+                fontSize="11.5"
                 fontWeight="700"
               >
                 {mainLbl}
               </text>
               <text
-                x={lbl.x}
-                y={lbl.y + dy + 13}
+                x={lbl.x + xPad}
+                y={lbl.y + dy + 14}
                 textAnchor={anchor}
                 fill="#6c7788"
                 fontFamily="var(--font-sans)"
@@ -110,7 +125,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
         <polygon
           points={polyPoints('pctA')}
           fill="#cf461b"
-          fillOpacity="0.18"
+          fillOpacity="0.16"
           stroke="#cf461b"
           strokeWidth="2.6"
           strokeLinejoin="round"
@@ -118,7 +133,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
         <polygon
           points={polyPoints('pctB')}
           fill="#0b7a88"
-          fillOpacity="0.18"
+          fillOpacity="0.16"
           stroke="#0b7a88"
           strokeWidth="2.6"
           strokeLinejoin="round"
@@ -127,7 +142,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
         {axes.map((axis, idx) => {
           const pA = polar(idx, axis.pctA);
           const pB = polar(idx, axis.pctB);
-          const r = axis.key === activeAxis.key ? 6 : 4.2;
+          const r = axis.key === activeAxis.key ? 6 : 4.3;
           return (
             <g key={`dots-${axis.key}`}>
               <circle
@@ -136,7 +151,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 r={r}
                 fill="#cf461b"
                 stroke="#ffffff"
-                strokeWidth="1.5"
+                strokeWidth="1.6"
                 style={{ cursor: 'pointer' }}
                 onMouseEnter={() => onSelectAxis(axis.key)}
                 onClick={() => onSelectAxis(axis.key)}
@@ -147,7 +162,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 r={r}
                 fill="#0b7a88"
                 stroke="#ffffff"
-                strokeWidth="1.5"
+                strokeWidth="1.6"
                 style={{ cursor: 'pointer' }}
                 onMouseEnter={() => onSelectAxis(axis.key)}
                 onClick={() => onSelectAxis(axis.key)}
