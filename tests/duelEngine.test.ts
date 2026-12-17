@@ -20,14 +20,21 @@ import {
 import { MUSIC_TRACKS } from '@core/audio/musicCatalog';
 
 describe('Expanded Player-Specific Databases (Cricket & NBA)', () => {
-  it('loads elaborative Cricket (70+) and NBA (70+) player rosters with unique IDs and metrics', () => {
-    expect(CRICKET_PLAYERS.length).toBeGreaterThanOrEqual(75);
-    expect(NBA_PLAYERS.length).toBeGreaterThanOrEqual(75);
+  it('loads elaborative Cricket (120+) and NBA (120+) player rosters across 6 decades (1970s–2020s) with unique IDs', () => {
+    expect(CRICKET_PLAYERS.length).toBeGreaterThanOrEqual(120);
+    expect(NBA_PLAYERS.length).toBeGreaterThanOrEqual(120);
 
     const cricketIds = new Set(CRICKET_PLAYERS.map((p) => p.id));
     const nbaIds = new Set(NBA_PLAYERS.map((p) => p.id));
     expect(cricketIds.size).toBe(CRICKET_PLAYERS.length);
     expect(nbaIds.size).toBe(NBA_PLAYERS.length);
+
+    const cricketEras = new Set(CRICKET_PLAYERS.map((p) => p.era));
+    const nbaEras = new Set(NBA_PLAYERS.map((p) => p.era));
+    for (const era of ['1970s', '1980s', '1990s', '2000s', '2010s', '2020s'] as const) {
+      expect(cricketEras.has(era)).toBe(true);
+      expect(nbaEras.has(era)).toBe(true);
+    }
   });
 
   it('gives MS Dhoni and Rishabh Pant completely distinct player stats despite sharing Wicketkeeper role', () => {
@@ -253,5 +260,26 @@ describe('Configurable 15 Script Templates & Bilingual Player Facts', () => {
       expect(getCuratedPlayerFact(p, 'en').length).toBeGreaterThan(20);
       expect(getCuratedPlayerFact(p, 'hi').length).toBeGreaterThan(20);
     }
+  });
+
+  it('normalizes 1970s and 1980s legends against 2020s stars and enforces client upload & URL security', async () => {
+    const { isSafeExternalUrl, sanitizeDisplayFilename, validateAudioUpload } = await import('@web/utils/security');
+
+    const vivVsKohli = buildDuel({ sport: 'cricket', lang: 'hi', playerA: 'viv-richards', playerB: 'virat-kohli' });
+    expect(vivVsKohli.sideA.era).toBe('1970s');
+    expect(vivVsKohli.insight).toContain('70 के दशक');
+
+    const kareemVsJokic = buildDuel({ sport: 'nba', lang: 'en', playerA: 'kareem-abdul-jabbar', playerB: 'nikola-jokic' });
+    expect(kareemVsJokic.sideA.era).toBe('1970s');
+    expect(kareemVsJokic.sideA.ovr).toBeGreaterThanOrEqual(90);
+
+    expect(isSafeExternalUrl('https://en.wikipedia.org/wiki/Viv_Richards')).toBe(true);
+    expect(isSafeExternalUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeExternalUrl('http://insecure.example')).toBe(false);
+
+    expect(validateAudioUpload({ name: 'voice.mp3', size: 1024 * 500, type: 'audio/mpeg' }).ok).toBe(true);
+    expect(validateAudioUpload({ name: 'malware.exe', size: 1024, type: 'application/x-msdownload' }).ok).toBe(false);
+    expect(validateAudioUpload({ name: 'huge.wav', size: 30 * 1024 * 1024, type: 'audio/wav' }).ok).toBe(false);
+    expect(sanitizeDisplayFilename('../../evil<script>.mp3')).not.toContain('<');
   });
 });

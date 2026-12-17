@@ -744,7 +744,7 @@ export function renderInstagramCard(canvas: HTMLCanvasElement, duel: DuelResult,
   ctx.fillStyle = palette.ink;
   ctx.font = `700 20px ${display}`;
   ctx.fillText(
-    watermark ? 'Build your own duel → archetypearena.app' : `Player Stats · ${duel.sportConfig.unitLabel}`,
+    watermark ? 'APEXSTAT  ·  CROSS-ERA INTELLIGENCE' : `${duel.sportConfig.label} · ${duel.sportConfig.unitLabel}`,
     padX,
     footerY
   );

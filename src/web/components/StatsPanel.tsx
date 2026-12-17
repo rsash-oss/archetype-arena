@@ -3,6 +3,7 @@ import { Calendar, Check, ExternalLink, Link2, Sparkles } from 'lucide-react';
 import type { AxisComparisonRow, DuelResult, LangId } from '@core/types';
 import { computeEraTranslation } from '@core/engine/duelEngine';
 import { RadarChart } from '@web/components/RadarChart';
+import { isSafeExternalUrl } from '@web/utils/security';
 import type { LiveFactCard, OnThisDayFact } from '@web/services/factsService';
 
 export type FactSlot = 'A' | 'B' | 'otd';
@@ -58,8 +59,8 @@ export function StatsPanel({
     : { raw: cfg.rawModeLabel, percentile: 'Percentile', zscore: 'Z-Score' };
 
   return (
-    <section className="surface-card" aria-label="Player comparison radar, stats, live trivia, and Era Time-Machine">
-      {/* Modern Head-to-Head Hero Scoreboard */}
+    <section className="surface-card" aria-label="Player comparison radar, stats, trivia, and Era Time-Machine">
+      {/* Head-to-Head Hero Scoreboard */}
       <div className="h2h-banner">
         <div className="h2h-player is-a">
           <div className="h2h-crest is-a">{duel.sideA.initials}</div>
@@ -104,7 +105,7 @@ export function StatsPanel({
           </div>
         ) : (
           <span className="mode-badge" style={{ marginTop: 0 }}>
-            NBA 6-Skill Era-Adjusted Radar
+            NBA 6-Skill Era-Adjusted Profile
           </span>
         )}
         {showShareButton && onCopyLink && (
@@ -124,24 +125,23 @@ export function StatsPanel({
 
       <div className="insight-card">
         <div className="insight-kicker">
-          {lang === 'hi' ? 'क्या आप जानते हैं? (Did You Know?)' : 'Did You Know?'}
+          {lang === 'hi' ? 'क्या आप जानते हैं? · Key Insight' : 'Key Analytical Insight'}
         </div>
         <p className="insight-body">{duel.insight}</p>
       </div>
 
-      {/* Player Spotlight & Live Sports Trivia (Wikipedia + Wikimedia On-This-Day API) */}
-      <div className="trivia-panel" aria-label="Player spotlight and live sports trivia">
+      {/* Player Spotlight & Historical Context */}
+      <div className="trivia-panel" aria-label="Player spotlight and historical context">
         <div className="card-head-row">
           <div>
             <div className="tm-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <Sparkles size={12} />
-              Player Spotlight &amp; Live Trivia
+              Player Spotlight &amp; On This Day
             </div>
-            <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
-              Click any fact to inject it into your voiceover script
+            <h3 className="card-title" style={{ fontSize: '0.94rem' }}>
+              Select any highlight to include in the narration script
             </h3>
           </div>
-          <span className="status-pill">FREE OPEN APIs</span>
         </div>
 
         <div className="trivia-grid">
@@ -151,13 +151,13 @@ export function StatsPanel({
                 {duel.sideA.shortName} · {factA.source}
               </span>
               <div className="inline-row" style={{ gap: 6 }}>
-                {factA.url && (
+                {isSafeExternalUrl(factA.url) && (
                   <a
                     href={factA.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="trivia-link"
-                    title="Open Wikipedia article"
+                    title="Read reference article"
                   >
                     <ExternalLink size={12} />
                   </a>
@@ -167,7 +167,7 @@ export function StatsPanel({
                   className={`trivia-use-btn ${activeFactSlot === 'A' ? 'is-active' : ''}`}
                   onClick={() => onSelectFactSlot('A')}
                 >
-                  {activeFactSlot === 'A' ? <><Check size={11} /> In Script</> : 'Use in Script'}
+                  {activeFactSlot === 'A' ? <><Check size={11} /> Active</> : 'Use in Script'}
                 </button>
               </div>
             </div>
@@ -180,13 +180,13 @@ export function StatsPanel({
                 {duel.sideB.shortName} · {factB.source}
               </span>
               <div className="inline-row" style={{ gap: 6 }}>
-                {factB.url && (
+                {isSafeExternalUrl(factB.url) && (
                   <a
                     href={factB.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="trivia-link"
-                    title="Open Wikipedia article"
+                    title="Read reference article"
                   >
                     <ExternalLink size={12} />
                   </a>
@@ -196,7 +196,7 @@ export function StatsPanel({
                   className={`trivia-use-btn ${activeFactSlot === 'B' ? 'is-active' : ''}`}
                   onClick={() => onSelectFactSlot('B')}
                 >
-                  {activeFactSlot === 'B' ? <><Check size={11} /> In Script</> : 'Use in Script'}
+                  {activeFactSlot === 'B' ? <><Check size={11} /> Active</> : 'Use in Script'}
                 </button>
               </div>
             </div>
@@ -210,13 +210,13 @@ export function StatsPanel({
                 On This Day ({onThisDay.year}) · {onThisDay.source}
               </span>
               <div className="inline-row" style={{ gap: 6 }}>
-                {onThisDay.url && (
+                {isSafeExternalUrl(onThisDay.url) && (
                   <a
                     href={onThisDay.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="trivia-link"
-                    title="Open event source"
+                    title="Read milestone source"
                   >
                     <ExternalLink size={12} />
                   </a>
@@ -226,7 +226,7 @@ export function StatsPanel({
                   className={`trivia-use-btn ${activeFactSlot === 'otd' ? 'is-active' : ''}`}
                   onClick={() => onSelectFactSlot('otd')}
                 >
-                  {activeFactSlot === 'otd' ? <><Check size={11} /> In Script</> : 'Use in Script'}
+                  {activeFactSlot === 'otd' ? <><Check size={11} /> Active</> : 'Use in Script'}
                 </button>
               </div>
             </div>
@@ -240,7 +240,7 @@ export function StatsPanel({
           <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
             {plainEnglish
               ? cfg.id === 'cricket'
-                ? 'Skill-by-Skill Breakdown (Normalized Per 100 Balls)'
+                ? 'Skill-by-Skill Breakdown (Per 100 Balls)'
                 : 'Skill-by-Skill Breakdown (Per 100 Possessions)'
               : `${cfg.label} Statistical Breakdown`}
           </h3>
@@ -305,7 +305,7 @@ export function StatsPanel({
           <div>
             <div className="tm-kicker">Era Time-Machine</div>
             <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
-              What if they played in the other decade?
+              Cross-decade statistical translation
             </h3>
           </div>
           <div className="segmented">

@@ -1,5 +1,5 @@
 export type SportId = 'cricket' | 'nba';
-export type EraId = '1990s' | '2000s' | '2010s' | '2020s';
+export type EraId = '1970s' | '1980s' | '1990s' | '2000s' | '2010s' | '2020s';
 export type SplitId = 'regular' | 'playoffs';
 export type TierId = 'p50' | 'p75' | 'p90';
 export type LangId = 'en' | 'hi';

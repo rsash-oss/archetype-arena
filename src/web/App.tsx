@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import type { LangId, SplitId, SportId, TierId } from '@core/types';
 import { APP_CONFIG } from '@config/appConfig';
 import { FALLBACK_SPORT_HISTORY, getCuratedPlayerFact } from '@config/playerFacts';
-import { getSportConfig } from '@core/sports/registry';
+import { AVAILABLE_SPORTS, getSportConfig } from '@core/sports/registry';
 import { buildDuel, getPlayerById, parseDuelFromQuery } from '@core/engine/duelEngine';
 import {
   fetchOnThisDayFact,
@@ -11,11 +12,26 @@ import {
   type OnThisDayFact,
 } from '@web/services/factsService';
 import { useAuth } from '@web/context/AuthContext';
-import { Header } from '@web/components/Header';
+import { Header, type PageId, type SiteTheme } from '@web/components/Header';
+import { Footer } from '@web/components/Footer';
 import { PlayerSelector } from '@web/components/PlayerSelector';
 import { StatsPanel, type FactSlot } from '@web/components/StatsPanel';
 import { BroadcastStudio } from '@web/components/BroadcastStudio';
 import { ViewerGateCard } from '@web/components/ViewerGateCard';
+import { ErasPage } from '@web/components/ErasPage';
+import { AboutPage } from '@web/components/AboutPage';
+import { MethodologyPage } from '@web/components/MethodologyPage';
+import heroBannerUrl from '@web/assets/hero-stadium.jpg?inline';
+
+function getInitialTheme(): SiteTheme {
+  try {
+    const saved = window.localStorage.getItem('apexstat_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // ignore
+  }
+  return 'light';
+}
 
 export function App() {
   const { can } = useAuth();
@@ -24,6 +40,8 @@ export function App() {
     []
   );
 
+  const [activePage, setActivePage] = useState<PageId>('arena');
+  const [siteTheme, setSiteTheme] = useState<SiteTheme>(getInitialTheme);
   const [sport, setSport] = useState<SportId>(initial.sport);
   const [lang, setLang] = useState<LangId>(initial.lang);
   const [playerA, setPlayerA] = useState<string>(initial.playerA);
@@ -34,6 +52,21 @@ export function App() {
   const [activeAxisKey, setActiveAxisKey] = useState<string>('');
   const [shareToast, setShareToast] = useState<string>('');
   const [activeFactSlot, setActiveFactSlot] = useState<FactSlot>('A');
+
+  const totalPlayersAllSports = useMemo(
+    () => AVAILABLE_SPORTS.reduce((sum, s) => sum + s.players.length, 0),
+    []
+  );
+
+  // Sync light/dark theme attribute on <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', siteTheme);
+    try {
+      window.localStorage.setItem('apexstat_theme', siteTheme);
+    } catch {
+      // ignore
+    }
+  }, [siteTheme]);
 
   const duel = useMemo(
     () =>
@@ -75,7 +108,6 @@ export function App() {
     };
   });
 
-  // Immediately show curated facts, then asynchronously enrich via free Wikipedia & Wikimedia APIs
   useEffect(() => {
     let cancelled = false;
     setFactA({ text: getCuratedPlayerFact(recA, lang), source: 'Curated Fact' });
@@ -161,96 +193,174 @@ export function App() {
     const url = `${window.location.origin}${window.location.pathname}${duel.local_link}`;
     try {
       await navigator.clipboard.writeText(url);
-      setShareToast('Copied interactive player duel link!');
+      setShareToast('Copied comparison link');
     } catch {
       setShareToast(url);
     }
   };
 
+  const handleCompareFromArchive = (pickedId: string) => {
+    if (pickedId !== playerB) {
+      setPlayerA(pickedId);
+    } else {
+      setPlayerA(pickedId);
+      setPlayerB(cfg.defaultPlayerA === pickedId ? cfg.defaultPlayerB : cfg.defaultPlayerA);
+    }
+    setActivePage('arena');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const canAccessStudio = can('studio:access');
 
   return (
-    <div className="app-shell">
+    <div className="site-root">
       <Header
+        activePage={activePage}
+        onPageChange={(p) => {
+          setActivePage(p);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         sport={sport}
-        subtitle={cfg.subtitle}
         lang={lang}
         plainEnglish={plainEnglish}
+        siteTheme={siteTheme}
         onSportChange={handleSportChange}
         onLangChange={setLang}
         onPlainEnglishChange={setPlainEnglish}
+        onThemeToggle={() => setSiteTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
-      <nav className="preset-strip" aria-label="Featured player matchups">
-        <span className="preset-kicker">{cfg.label} Matchups</span>
-        {cfg.presets.map((p) => {
-          const isActive = p.playerA === playerA && p.playerB === playerB && p.split === split && p.tier === tier;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              className={`preset-chip ${isActive ? 'is-active' : ''}`}
-              onClick={() => {
-                setPlayerA(p.playerA);
-                setPlayerB(p.playerB);
-                setSplit(p.split);
-                setTier(p.tier);
+      <div className="app-shell">
+        {activePage === 'arena' && (
+          <>
+            {/* Editorial Sports Hero Banner */}
+            <section className="hero-banner" aria-label="ApexStat Cross-Era Sports Intelligence">
+              <img
+                src={heroBannerUrl}
+                alt="Architectural twilight stadium lights"
+                className="hero-banner-bg"
+              />
+              <div className="hero-banner-content">
+                <div className="hero-text-col">
+                  <span className="hero-eyebrow">
+                    {APP_CONFIG.brandName} · {cfg.label} Edition
+                  </span>
+                  <h1 className="hero-headline">
+                    Compare legends across six decades on one level field.
+                  </h1>
+                  <p className="hero-subcopy">{cfg.subtitle}</p>
+                </div>
+                <div className="hero-stats-col">
+                  <div className="hero-kpi-grid">
+                    <div className="hero-kpi">
+                      <span className="hero-kpi-val">{cfg.players.length}</span>
+                      <span className="hero-kpi-lbl">{cfg.label} Athletes</span>
+                    </div>
+                    <div className="hero-kpi">
+                      <span className="hero-kpi-val">1970s–2020s</span>
+                      <span className="hero-kpi-lbl">6 Normalized Eras</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="hero-archive-btn"
+                    onClick={() => setActivePage('eras')}
+                  >
+                    Browse All 6 Decades <ArrowRight size={14} />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <nav className="preset-strip" aria-label="Featured player matchups">
+              <span className="preset-kicker">Featured</span>
+              {cfg.presets.map((p) => {
+                const isActive = p.playerA === playerA && p.playerB === playerB && p.split === split && p.tier === tier;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`preset-chip ${isActive ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setPlayerA(p.playerA);
+                      setPlayerB(p.playerB);
+                      setSplit(p.split);
+                      setTier(p.tier);
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <PlayerSelector
+              cfg={cfg}
+              sideA={duel.sideA}
+              sideB={duel.sideB}
+              split={split}
+              tier={tier}
+              onSelectA={setPlayerA}
+              onSelectB={setPlayerB}
+              onSwap={() => {
+                setPlayerA(playerB);
+                setPlayerB(playerA);
               }}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </nav>
+              onRandom={handleRandom}
+              onSplitChange={setSplit}
+              onTierChange={setTier}
+            />
 
-      <PlayerSelector
-        cfg={cfg}
-        sideA={duel.sideA}
-        sideB={duel.sideB}
-        split={split}
-        tier={tier}
-        onSelectA={setPlayerA}
-        onSelectB={setPlayerB}
-        onSwap={() => {
-          setPlayerA(playerB);
-          setPlayerB(playerA);
-        }}
-        onRandom={handleRandom}
-        onSplitChange={setSplit}
-        onTierChange={setTier}
-      />
+            <main className={`workspace-grid ${canAccessStudio ? '' : 'is-viewer'}`}>
+              <StatsPanel
+                duel={duel}
+                lang={lang}
+                plainEnglish={plainEnglish}
+                activeAxisKey={resolvedAxisKey}
+                onSelectAxis={setActiveAxisKey}
+                factA={factA}
+                factB={factB}
+                onThisDay={onThisDay}
+                activeFactSlot={activeFactSlot}
+                onSelectFactSlot={setActiveFactSlot}
+                showShareButton={!canAccessStudio}
+                onCopyLink={handleCopyLink}
+              />
 
-      <main className={`workspace-grid ${canAccessStudio ? '' : 'is-viewer'}`}>
-        <StatsPanel
-          duel={duel}
-          lang={lang}
-          plainEnglish={plainEnglish}
-          activeAxisKey={resolvedAxisKey}
-          onSelectAxis={setActiveAxisKey}
-          factA={factA}
-          factB={factB}
-          onThisDay={onThisDay}
-          activeFactSlot={activeFactSlot}
-          onSelectFactSlot={setActiveFactSlot}
-          showShareButton={!canAccessStudio}
-          onCopyLink={handleCopyLink}
-        />
+              {canAccessStudio && (
+                <BroadcastStudio
+                  duel={duel}
+                  lang={lang}
+                  plainEnglish={plainEnglish}
+                  selectedFactText={selectedFactText}
+                  activeFactSlot={activeFactSlot}
+                  onSelectFactSlot={setActiveFactSlot}
+                  onCopyLink={handleCopyLink}
+                />
+              )}
+            </main>
 
-        {canAccessStudio && (
-          <BroadcastStudio
-            duel={duel}
-            lang={lang}
-            plainEnglish={plainEnglish}
-            selectedFactText={selectedFactText}
-            activeFactSlot={activeFactSlot}
-            onSelectFactSlot={setActiveFactSlot}
-            onCopyLink={handleCopyLink}
-          />
+            {!canAccessStudio && <ViewerGateCard />}
+            {shareToast && !canAccessStudio && <div className="toast-bar" style={{ marginTop: 12 }}>{shareToast}</div>}
+          </>
         )}
-      </main>
 
-      {!canAccessStudio && <ViewerGateCard />}
-      {shareToast && !canAccessStudio && <div className="toast-bar" style={{ marginTop: 12 }}>{shareToast}</div>}
+        {activePage === 'eras' && (
+          <ErasPage cfg={cfg} onComparePlayer={handleCompareFromArchive} />
+        )}
+
+        {activePage === 'about' && (
+          <AboutPage onLaunchArena={() => setActivePage('arena')} />
+        )}
+
+        {activePage === 'methodology' && <MethodologyPage />}
+      </div>
+
+      <Footer
+        totalPlayers={totalPlayersAllSports}
+        onNavigate={setActivePage}
+        onSelectSport={handleSportChange}
+      />
     </div>
   );
 }

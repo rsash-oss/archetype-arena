@@ -1,6 +1,6 @@
-# Archetype Arena (v2.0)
+# ApexStat (Powered by Archetype Arena Engine)
 
-**Cross-Era Cricket & NBA Player Duel Engine, Analytics Radar & 9:16 Reels Studio** — built with **React 19 + TypeScript + Vite 6** and a platform-agnostic `src/core/` engine designed for future **Expo / React Native** mobile reuse, multi-sport expansion, and **Admin vs. Viewer** user login.
+**Cross-Era Cricket & NBA Sports Intelligence Platform** — built with **React 19 + TypeScript + Vite 6** and a platform-agnostic `src/core/` engine designed for future **Expo / React Native** mobile reuse, multi-sport expansion, and **Admin vs. Viewer** user login.
 
 Live Demo: **https://rsash-oss.github.io/archetype-arena/**
 
@@ -8,7 +8,9 @@ Live Demo: **https://rsash-oss.github.io/archetype-arena/**
 
 ## Key Capabilities
 
-- **182 Individual Players (91 Cricket + 91 NBA) with Player-Specific Stats**: Compare any two stars directly — even within the same archetype (e.g. **MS Dhoni vs. Rishabh Pant**, **Michael Jordan vs. Kawhi Leonard**) — each with their own authentic era-normalized stats, OVR rating, radar polygon, and Era Time-Machine projection.
+- **246 Individual Athletes Across 6 Decades (1970s – 2020s)**: 123 Cricket legends & modern stars (Viv Richards, Sunil Gavaskar, Kapil Dev, Imran Khan, Malcolm Marshall, Sachin Tendulkar, MS Dhoni, Virat Kohli, Jasprit Bumrah, Rishabh Pant) and 123 NBA legends & modern stars (Kareem Abdul-Jabbar, Julius Erving, Larry Bird, Magic Johnson, Michael Jordan, Kobe Bryant, LeBron James, Stephen Curry, Nikola Jokić, Victor Wembanyama) — each normalized against their decade's league baseline.
+- **Apple-Modern Light & Dark UI + Multi-Page Site**: Frosted-glass sticky navigation, original vector **ApexStat** emblem, architectural stadium banner, browseable **Eras & Legends** 6-decade archive, **About**, **Methodology & Privacy**, and multi-column footer.
+- **Production Security Hardening** (see `SECURITY.md`): Strict Content Security Policy (CSP), `ErrorBoundary`, session-only API key storage, HTTPS external link checks, and validated audio uploads (`0` npm audit vulnerabilities).
 - **Role-Adaptive Cricket 6-Skill Engine**: Automatically switches all 6 radar axes, card tiles, Time-Machine, insights, and scripts based on player roles:
   - `BATTING DUEL` (Batter/Keeper/All-Rounder vs. Batter)
   - `BOWLING DUEL` (Bowler/All-Rounder vs. Bowler)

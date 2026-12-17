@@ -62,8 +62,8 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
             <polygon
               key={pct}
               points={pts}
-              fill={pct === 100 ? '#faf8f4' : 'none'}
-              stroke={pct === 50 ? '#bfb7a8' : '#e2ddd3'}
+              fill={pct === 100 ? 'var(--radar-fill-outer)' : 'none'}
+              stroke={pct === 50 ? 'var(--radar-ring-mid)' : 'var(--radar-ring)'}
               strokeWidth={pct === 50 ? 1.4 : 1}
               strokeDasharray={pct === 50 ? '4 4' : undefined}
             />
@@ -94,14 +94,14 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 y1={cy}
                 x2={end.x}
                 y2={end.y}
-                stroke={isActive ? '#11141a' : '#e2ddd3'}
-                strokeWidth={isActive ? 1.8 : 1}
+                stroke={isActive ? 'var(--ink-primary)' : 'var(--radar-ring)'}
+                strokeWidth={isActive ? 1.7 : 1}
               />
               <text
                 x={lbl.x + xPad}
                 y={lbl.y + dy}
                 textAnchor={anchor}
-                fill={isActive ? '#cf461b' : '#11141a'}
+                fill={isActive ? 'var(--accent-a)' : 'var(--ink-primary)'}
                 fontFamily="var(--font-mono)"
                 fontSize="11.5"
                 fontWeight="700"
@@ -112,7 +112,7 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 x={lbl.x + xPad}
                 y={lbl.y + dy + 14}
                 textAnchor={anchor}
-                fill="#6c7788"
+                fill="var(--ink-muted)"
                 fontFamily="var(--font-sans)"
                 fontSize="10"
               >
@@ -124,18 +124,18 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
 
         <polygon
           points={polyPoints('pctA')}
-          fill="#cf461b"
+          fill="var(--accent-a)"
           fillOpacity="0.16"
-          stroke="#cf461b"
-          strokeWidth="2.6"
+          stroke="var(--accent-a)"
+          strokeWidth="2.5"
           strokeLinejoin="round"
         />
         <polygon
           points={polyPoints('pctB')}
-          fill="#0b7a88"
+          fill="var(--accent-b)"
           fillOpacity="0.16"
-          stroke="#0b7a88"
-          strokeWidth="2.6"
+          stroke="var(--accent-b)"
+          strokeWidth="2.5"
           strokeLinejoin="round"
         />
 
@@ -149,8 +149,8 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 cx={pA.x}
                 cy={pA.y}
                 r={r}
-                fill="#cf461b"
-                stroke="#ffffff"
+                fill="var(--accent-a)"
+                stroke="var(--bg-surface)"
                 strokeWidth="1.6"
                 style={{ cursor: 'pointer' }}
                 onMouseEnter={() => onSelectAxis(axis.key)}
@@ -160,8 +160,8 @@ export function RadarChart({ duel, activeAxisKey, plainEnglish, onSelectAxis }: 
                 cx={pB.x}
                 cy={pB.y}
                 r={r}
-                fill="#0b7a88"
-                stroke="#ffffff"
+                fill="var(--accent-b)"
+                stroke="var(--bg-surface)"
                 strokeWidth="1.6"
                 style={{ cursor: 'pointer' }}
                 onMouseEnter={() => onSelectAxis(axis.key)}

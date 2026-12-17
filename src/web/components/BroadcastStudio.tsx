@@ -34,6 +34,12 @@ import {
   recordReelVideo,
   renderInstagramCard,
 } from '@web/render/cardCanvas';
+import {
+  readSessionKey,
+  sanitizeDisplayFilename,
+  validateAudioUpload,
+  writeSessionKey,
+} from '@web/utils/security';
 import type { FactSlot } from '@web/components/StatsPanel';
 
 type StudioTab = 'script' | 'music' | 'card';
@@ -112,23 +118,13 @@ export function BroadcastStudio({
   const [deliveryPresetId, setDeliveryPresetId] = useState('normal');
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  // Cloud BYOK state
-  const [cloudProvider, setCloudProvider] = useState<'elevenlabs' | 'openai'>(() => {
-    try {
-      return localStorage.getItem('aa_tts_provider') === 'openai' ? 'openai' : 'elevenlabs';
-    } catch {
-      return 'elevenlabs';
-    }
-  });
+  // Cloud BYOK state (session-scoped only for security)
+  const [cloudProvider, setCloudProvider] = useState<'elevenlabs' | 'openai'>(() =>
+    readSessionKey('aa_tts_provider') === 'openai' ? 'openai' : 'elevenlabs'
+  );
   const [cloudVoiceEleven, setCloudVoiceEleven] = useState(ELEVENLABS_VOICES[0].id);
   const [cloudVoiceOpenai, setCloudVoiceOpenai] = useState('onyx');
-  const [cloudApiKey, setCloudApiKey] = useState(() => {
-    try {
-      return localStorage.getItem('aa_tts_key') || '';
-    } catch {
-      return '';
-    }
-  });
+  const [cloudApiKey, setCloudApiKey] = useState(() => readSessionKey('aa_tts_key'));
   const [cloudBusy, setCloudBusy] = useState(false);
 
   // Video & Mic state
@@ -152,10 +148,18 @@ export function BroadcastStudio({
     setLocalVoiceId(list[0].id);
     setLocalAiStatus(
       lang === 'hi'
-        ? 'Verified non-blocking Hindi AI: Meta MMS-TTS q8 (~36 MB, background Web Worker). Cached after 1st run & auto-synced into MP4.'
-        : 'Verified non-blocking English AI: Fast Meta MMS-TTS (~36 MB) or Studio Kokoro-82M (~86 MB, Web Worker). Auto-syncs into MP4.'
+        ? 'Local Hindi neural voice (Meta MMS q8 · runs privately in browser Web Worker).'
+        : 'Local English neural voices (Meta MMS q8 or Kokoro-82M · runs privately in Web Worker).'
     );
   }, [lang]);
+
+  // Keep default sport-tailored music track aligned when switching Cricket <-> NBA
+  useEffect(() => {
+    setMusicTrackId((prev) => {
+      if (prev === 'custom' || prev === 'none') return prev;
+      return duel.sportId === 'cricket' ? 'desi-trap' : 'phonk-drift';
+    });
+  }, [duel.sportId]);
 
   // Auto-generate script when duel, duration, language, template, or selected fact changes
   useEffect(() => {
@@ -256,13 +260,13 @@ export function BroadcastStudio({
       });
       const shortLbl = voiceObj.label.split('—')[0].trim();
       attachVoiceover(wavBlob, `${engineLabel} (${shortLbl})`);
-      setLocalAiStatus(`✓ ${engineLabel} (${shortLbl}) generated (${Math.round(wavBlob.size / 1024)} KB WAV) & synced for MP4!`);
-      showToast(`${engineLabel} voice ready!`);
+      setLocalAiStatus(`Ready: ${engineLabel} (${Math.round(wavBlob.size / 1024)} KB WAV) synced for video export.`);
+      showToast(`${engineLabel} voice ready`);
       setTimeout(() => audioPlayerRef.current?.play().catch(() => {}), 80);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Model load error';
-      setLocalAiStatus(`Could not load ${engineLabel}: ${msg}. Try Free Browser Voices or Cloud AI below.`);
-      showToast(`${engineLabel} failed: ${msg}`);
+      setLocalAiStatus(`Could not load ${engineLabel}: ${msg}.`);
+      showToast(`${engineLabel} failed`);
     } finally {
       setLocalAiBusy(false);
     }
@@ -270,7 +274,7 @@ export function BroadcastStudio({
 
   const handleCloudGenerate = async () => {
     if (!cloudApiKey.trim()) {
-      showToast('Paste your ElevenLabs or OpenAI API key first');
+      showToast('Enter an ElevenLabs or OpenAI API key first');
       return;
     }
     setCloudBusy(true);
@@ -283,7 +287,7 @@ export function BroadcastStudio({
         lang,
       });
       attachVoiceover(blob, `Cloud AI (${cloudProvider})`);
-      showToast('Cloud Studio MP3 ready & synced for MP4!');
+      showToast('Cloud voiceover ready & synced');
       setTimeout(() => audioPlayerRef.current?.play().catch(() => {}), 80);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cloud TTS failed');
@@ -300,13 +304,13 @@ export function BroadcastStudio({
       return;
     }
     if (musicTrackId === 'none') {
-      showToast('Select a background music track first');
+      showToast('Select a background track first');
       return;
     }
     let customBuf: AudioBuffer | null = null;
     if (musicTrackId === 'custom') {
       if (!customMusicBlob) {
-        showToast('Upload a custom MP3/WAV music file first');
+        showToast('Upload a custom audio file first');
         return;
       }
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -381,13 +385,13 @@ export function BroadcastStudio({
         micStreamRef.current = null;
         setIsRecordingMic(false);
         attachVoiceover(blob, 'Mic Voiceover');
-        showToast('Mic voiceover attached!');
+        showToast('Mic voiceover attached');
       };
       rec.start();
       setIsRecordingMic(true);
-      showToast('Recording mic… click Stop when done');
-    } catch (err) {
-      showToast(`Mic denied: ${err instanceof Error ? err.message : 'check permission'}`);
+      showToast('Recording microphone…');
+    } catch {
+      showToast('Microphone permission denied');
     }
   };
 
@@ -433,7 +437,7 @@ export function BroadcastStudio({
     setIsPreviewingMusic(false);
 
     setIsRecordingVideo(true);
-    setExportBtnLabel('Rendering & muxing audio…');
+    setExportBtnLabel('Rendering video & audio…');
     try {
       const res = await recordReelVideo(canvasRef.current, duel, {
         theme: cardTheme,
@@ -448,7 +452,7 @@ export function BroadcastStudio({
         customMusicBlob,
         durationSec: scriptDur === 30 ? 20 : 15,
         onProgress: (el, tot) => {
-          setExportBtnLabel(`Recording ${Math.ceil(el)}s / ${Math.round(tot)}s…`);
+          setExportBtnLabel(`Rendering ${Math.ceil(el)}s / ${Math.round(tot)}s…`);
         },
       });
       const suf = cardFormat === 'reel' ? '_9x16' : '_4x5';
@@ -489,11 +493,11 @@ export function BroadcastStudio({
     ? customMusicName || 'Custom'
     : MUSIC_TRACKS.find((t) => t.id === musicTrackId)?.name.split('·')[0].trim() || 'Music';
   const audioPillText = attachedAudioBlob
-    ? `✓ ${attachedAudioLabel}`
+    ? attachedAudioLabel
     : hasActiveMusic
-      ? `Music: ${activeTrackShort}`
-      : 'Silent Video';
-  const defaultExportText = `Export ${attachedAudioBlob ? 'Synced' : scriptDur === 30 ? '20s' : '15s'} ${fmt.ext.toUpperCase()} Reel (${
+      ? `Track: ${activeTrackShort}`
+      : 'Silent';
+  const defaultExportText = `Export ${attachedAudioBlob ? 'Synced' : scriptDur === 30 ? '20s' : '15s'} ${fmt.ext.toUpperCase()} Video (${
     attachedAudioBlob && hasActiveMusic
       ? 'Voice + Music'
       : attachedAudioBlob
@@ -504,22 +508,22 @@ export function BroadcastStudio({
   })`;
 
   return (
-    <aside className="surface-card studio-sticky" aria-label="Admin Broadcast Studio">
+    <aside className="surface-card studio-sticky" aria-label="Media Studio">
       <div className="card-head-row">
         <h2 className="card-title">
-          {cardFormat === 'reel' ? 'Reels / Shorts Studio (1080×1920)' : 'Instagram Post Card (1080×1350)'}
+          {cardFormat === 'reel' ? 'Media Studio · 9:16 Vertical' : 'Media Studio · 4:5 Portrait'}
         </h2>
         <span className={`status-pill ${attachedAudioBlob || hasActiveMusic ? 'is-ready' : ''}`}>{audioPillText}</span>
       </div>
 
-      {/* Quick Format & Soft Dark/Light Theme Bar */}
+      {/* Format & Theme Bar */}
       <div className="studio-controls-row">
         <div className="segmented">
           <button type="button" className={`seg-btn ${cardFormat === 'reel' ? 'is-active' : ''}`} onClick={() => setCardFormat('reel')}>
-            9:16 Reel
+            9:16 Vertical
           </button>
           <button type="button" className={`seg-btn ${cardFormat === 'post' ? 'is-active' : ''}`} onClick={() => setCardFormat('post')}>
-            4:5 Post
+            4:5 Portrait
           </button>
         </div>
         <div className="segmented">
@@ -566,18 +570,17 @@ export function BroadcastStudio({
           className="btn-secondary"
           onClick={() => {
             const png = downloadCurrentPng();
-            setTimeout(() => downloadText(`${scriptText.trim()}\n`, `${duel.duel_id}_${scriptDur}s_script.txt`), 200);
-            showToast(`Downloaded ${png} + script .txt`);
+            if (fnOrEmpty(png)) showToast(`Saved ${png}`);
           }}
         >
           <Download size={14} />
-          PNG + {scriptDur}s Script
+          Export PNG
         </button>
       </div>
 
       {toast && <div className="toast-bar" role="status" aria-live="polite">{toast}</div>}
 
-      {/* Modern 3-Tab Studio Navigation */}
+      {/* Clean 3-Tab Studio Navigation */}
       <div className="studio-tabs" role="tablist" aria-label="Studio workspace tabs">
         <button
           type="button"
@@ -607,7 +610,7 @@ export function BroadcastStudio({
           onClick={() => setActiveTab('card')}
         >
           <Sliders size={13} />
-          Card &amp; JSON
+          Options &amp; Data
         </button>
       </div>
 
@@ -616,9 +619,9 @@ export function BroadcastStudio({
         <div className="studio-section" aria-label="Voiceover script and narration studio">
           <div className="card-head-row">
             <div>
-              <div className="studio-kicker">Reel Voiceover Script (15 Styles)</div>
+              <div className="studio-kicker">Voiceover Script · 15 Styles</div>
               <span className="studio-note">
-                {words} words · ~{estSec}s spoken {scriptEdited ? '(edited)' : ''}
+                {words} words · ~{estSec}s {scriptEdited ? '(edited)' : ''}
               </span>
             </div>
             <div className="segmented">
@@ -631,7 +634,6 @@ export function BroadcastStudio({
             </div>
           </div>
 
-          {/* 15 Configurable Script Style Selector + Shuffle */}
           <div className="template-bar">
             <select
               id="script-template-select"
@@ -659,7 +661,6 @@ export function BroadcastStudio({
             </button>
           </div>
 
-          {/* Optional Fact Injection Controls */}
           <div className="fact-inject-bar">
             <label className="toggle-pill" style={{ padding: '4px 9px' }}>
               <input
@@ -668,7 +669,7 @@ export function BroadcastStudio({
                 checked={includeFact}
                 onChange={(e) => setIncludeFact(e.target.checked)}
               />
-              <span>Include 1 Fact in Voiceover</span>
+              <span>Include Highlight Fact</span>
             </label>
             {includeFact && (
               <div className="segmented">
@@ -711,15 +712,9 @@ export function BroadcastStudio({
             }}
             aria-label="Editable voiceover script"
           />
-          <p className="studio-note">
-            Customize all 15 templates &amp; per-player hooks anytime in <code>src/config/scriptTemplates.ts</code>.
-          </p>
 
-          {/* Verified Local Neural AI Voice */}
           <div className="studio-kicker" style={{ marginTop: 4 }}>
-            {lang === 'hi'
-              ? 'Free Local Hindi AI Voice (Meta MMS q8 · Background Web Worker)'
-              : 'Free Local English AI Voice (MMS q8 · Kokoro-82M Studio)'}
+            {lang === 'hi' ? 'Local Neural Voice (Hindi)' : 'Local Neural Voice (English)'}
           </div>
           <div className="inline-row">
             <select
@@ -727,7 +722,7 @@ export function BroadcastStudio({
               className="field-select is-compact"
               value={localVoiceId}
               onChange={(e) => setLocalVoiceId(e.target.value)}
-              aria-label="Select verified local neural AI voice"
+              aria-label="Select local neural voice"
             >
               {localVoices.map((v) => (
                 <option key={v.id} value={v.id}>{v.label}</option>
@@ -760,10 +755,10 @@ export function BroadcastStudio({
                   }}
                 >
                   <Download size={13} />
-                  Download Audio
+                  Save Audio
                 </button>
                 <button type="button" className="btn-secondary" onClick={clearVoiceover}>
-                  ✕ Clear
+                  Clear
                 </button>
               </div>
             </div>
@@ -772,17 +767,23 @@ export function BroadcastStudio({
           <div className="cta-grid">
             <label className="btn-secondary">
               <Upload size={13} />
-              Upload Voice MP3/WAV
+              Upload Voice
               <input
                 type="file"
                 accept="audio/*"
                 hidden
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (!f) return;
-                  attachVoiceover(f, f.name.slice(0, 18));
-                  showToast(`Attached voiceover: ${f.name}`);
                   e.target.value = '';
+                  if (!f) return;
+                  const check = validateAudioUpload(f);
+                  if (!check.ok) {
+                    showToast(check.error || 'Invalid audio file');
+                    return;
+                  }
+                  const safeName = sanitizeDisplayFilename(f.name, 18);
+                  attachVoiceover(f, safeName);
+                  showToast(`Attached voiceover: ${safeName}`);
                 }}
               />
             </label>
@@ -792,11 +793,8 @@ export function BroadcastStudio({
             </button>
           </div>
 
-          {/* Free Regular Non-AI Browser Voices + Delivery Style */}
           <details className="drawer-details">
-            <summary>
-              Free Browser Voices ({lang === 'hi' ? 'Hindi & System' : 'English & System'} · {groupedBrowser.total} available)
-            </summary>
+            <summary>System Voices ({groupedBrowser.total} available)</summary>
             <div className="drawer-body">
               <div className="inline-row">
                 <select
@@ -804,7 +802,7 @@ export function BroadcastStudio({
                   className="field-select is-compact"
                   value={selectedBrowserVoiceIdx}
                   onChange={(e) => setSelectedBrowserVoiceIdx(Number(e.target.value))}
-                  aria-label="Select free system browser voice"
+                  aria-label="Select system voice"
                 >
                   {groupedBrowser.groups.length === 0 ? (
                     <option value={0}>Default System Voice</option>
@@ -847,12 +845,11 @@ export function BroadcastStudio({
             </div>
           </details>
 
-          {/* Cloud BYOK Studio TTS */}
           <details className="drawer-details">
-            <summary>Cloud Studio AI Voice (ElevenLabs Free Tier / OpenAI · EN &amp; हिन्दी)</summary>
+            <summary>Cloud Voice API (Session-Only Key)</summary>
             <div className="drawer-body">
               <p className="studio-note">
-                Optional BYOK: ElevenLabs Flash v2.5 (20k free chars/mo, native Hindi) or OpenAI TTS. Stored only in your local browser.
+                Keys stay in tab session memory only and are automatically cleared when this tab closes.
               </p>
               <div className="cta-grid">
                 <select
@@ -861,7 +858,7 @@ export function BroadcastStudio({
                   onChange={(e) => {
                     const val = e.target.value as 'elevenlabs' | 'openai';
                     setCloudProvider(val);
-                    try { localStorage.setItem('aa_tts_provider', val); } catch { /* ignore */ }
+                    writeSessionKey('aa_tts_provider', val);
                   }}
                 >
                   <option value="elevenlabs">ElevenLabs (Flash v2.5)</option>
@@ -883,19 +880,35 @@ export function BroadcastStudio({
                   </select>
                 )}
               </div>
-              <input
-                type="password"
-                className="field-select is-compact"
-                placeholder="Paste ElevenLabs or OpenAI API key…"
-                value={cloudApiKey}
-                onChange={(e) => {
-                  setCloudApiKey(e.target.value);
-                  try { localStorage.setItem('aa_tts_key', e.target.value); } catch { /* ignore */ }
-                }}
-              />
+              <div className="inline-row">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  className="field-select is-compact"
+                  placeholder="Enter API key for this session…"
+                  value={cloudApiKey}
+                  onChange={(e) => {
+                    setCloudApiKey(e.target.value);
+                    writeSessionKey('aa_tts_key', e.target.value);
+                  }}
+                />
+                {cloudApiKey && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      setCloudApiKey('');
+                      writeSessionKey('aa_tts_key', '');
+                      showToast('Cleared session API key');
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
               <button type="button" className="btn-accent" disabled={cloudBusy} onClick={handleCloudGenerate}>
                 <Sparkles size={14} />
-                {cloudBusy ? 'Generating Cloud MP3…' : 'Generate Cloud MP3 & Sync to MP4'}
+                {cloudBusy ? 'Generating…' : 'Generate Cloud Audio'}
               </button>
             </div>
           </details>
@@ -906,7 +919,7 @@ export function BroadcastStudio({
               className="btn-secondary"
               onClick={async () => {
                 await navigator.clipboard.writeText(scriptText.trim()).catch(() => {});
-                showToast('Copied script to clipboard');
+                showToast('Copied script');
               }}
             >
               <Copy size={13} />
@@ -917,11 +930,11 @@ export function BroadcastStudio({
               className="btn-secondary"
               onClick={() => {
                 downloadText(generateSrtFromScript(scriptText, Math.max(10, estSec)), `${duel.duel_id}_captions.srt`, 'application/x-subrip;charset=utf-8');
-                showToast('Downloaded timed .srt captions');
+                showToast('Saved .srt captions');
               }}
             >
               <Download size={13} />
-              Download .srt
+              Export .srt
             </button>
           </div>
         </div>
@@ -933,11 +946,11 @@ export function BroadcastStudio({
           <div className="card-head-row">
             <span className="studio-kicker">
               <Music size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-              Royalty-Free Music Tracks
+              Royalty-Free Tracks
             </span>
             <button type="button" className="btn-secondary" style={{ padding: '4px 10px' }} onClick={handleToggleMusicPreview}>
               {isPreviewingMusic ? <Square size={12} /> : <Play size={12} />}
-              {isPreviewingMusic ? 'Stop' : 'Preview Track'}
+              {isPreviewingMusic ? 'Stop' : 'Preview'}
             </button>
           </div>
 
@@ -964,19 +977,25 @@ export function BroadcastStudio({
           <div className="inline-row">
             <label className="btn-secondary" style={{ flex: 1 }}>
               <Upload size={13} />
-              {customMusicName ? `Custom: ${customMusicName.slice(0, 18)}` : 'Upload Custom Music (.mp3/.wav)'}
+              {customMusicName ? `Custom: ${customMusicName}` : 'Upload Custom Track (.mp3/.wav)'}
               <input
                 type="file"
                 accept="audio/*"
                 hidden
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (!f) return;
-                  setCustomMusicBlob(f);
-                  setCustomMusicName(f.name);
-                  setMusicTrackId('custom');
-                  showToast(`Loaded background music: ${f.name}`);
                   e.target.value = '';
+                  if (!f) return;
+                  const check = validateAudioUpload(f);
+                  if (!check.ok) {
+                    showToast(check.error || 'Invalid audio file');
+                    return;
+                  }
+                  const safeName = sanitizeDisplayFilename(f.name, 18);
+                  setCustomMusicBlob(f);
+                  setCustomMusicName(safeName);
+                  setMusicTrackId('custom');
+                  showToast(`Loaded track: ${safeName}`);
                 }}
               />
             </label>
@@ -985,7 +1004,7 @@ export function BroadcastStudio({
           {musicTrackId !== 'none' && (
             <div className="volume-row">
               <Volume2 size={14} />
-              <span>Music Vol</span>
+              <span>Volume</span>
               <input
                 type="range"
                 min={0}
@@ -998,70 +1017,60 @@ export function BroadcastStudio({
             </div>
           )}
           <p className="studio-note">
-            Auto-ducking automatically lowers music volume whenever a voiceover is attached so speech stays crisp.
+            Music automatically ducks beneath spoken voiceovers during video export.
           </p>
         </div>
       )}
 
-      {/* ==================== TAB 3: CARD OPTIONS & JSON SCHEMA ==================== */}
+      {/* ==================== TAB 3: OPTIONS & DATA ==================== */}
       {activeTab === 'card' && (
-        <div className="studio-section" aria-label="Card display options and JSON export">
-          <div className="studio-kicker">Card Overlay &amp; Export Options</div>
+        <div className="studio-section" aria-label="Export options and structured data">
+          <div className="studio-kicker">Graphic Options</div>
           <div className="studio-controls-row">
             <label className="toggle-pill" style={{ padding: '5px 10px' }}>
               <input type="checkbox" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />
-              <span>Show Watermark</span>
+              <span>Brand Signature</span>
             </label>
             <label className="toggle-pill" style={{ padding: '5px 10px' }}>
               <input type="checkbox" checked={burnCaptions} onChange={(e) => setBurnCaptions(e.target.checked)} />
-              <span>Burn-in Captions</span>
+              <span>Motion Captions</span>
             </label>
           </div>
 
           <div className="cta-grid">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                const fn = downloadCurrentPng();
-                if (fn) showToast(`Downloaded ${fn}`);
-              }}
-            >
-              <Download size={13} />
-              PNG Only
-            </button>
             <button type="button" className="btn-secondary" onClick={onCopyLink}>
               <Link2 size={13} />
-              Copy Deep Link
+              Copy Share Link
             </button>
             <button
               type="button"
               className="btn-secondary"
               onClick={() => {
                 downloadText(`${scriptText.trim()}\n`, `${duel.duel_id}_${scriptDur}s_script.txt`);
-                showToast('Downloaded .txt script');
+                showToast('Saved script .txt');
               }}
             >
               <Download size={13} />
-              Script .txt
+              Save Script .txt
             </button>
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-secondary span-2"
               onClick={async () => {
                 await navigator.clipboard.writeText(JSON.stringify(duel.schemaPayload, null, 2)).catch(() => {});
-                showToast('Copied duel JSON schema');
+                showToast('Copied structured JSON');
               }}
             >
               <Copy size={13} />
-              Copy JSON
+              Copy Structured Data (JSON)
             </button>
           </div>
-
-          <div className="studio-kicker" style={{ marginTop: 4 }}>Duel Data Schema (JSON)</div>
-          <pre className="schema-pre">{JSON.stringify(duel.schemaPayload, null, 2)}</pre>
         </div>
       )}
     </aside>
   );
+}
+
+function fnOrEmpty(val: string): boolean {
+  return Boolean(val && val.length > 0);
 }

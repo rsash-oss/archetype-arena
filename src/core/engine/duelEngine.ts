@@ -43,6 +43,8 @@ const TIER_OFFSETS: Record<TierId, { scale: number; ratingDelta: number; drtgDel
 };
 
 const HI_ERA_LABELS: Record<EraId, string> = {
+  '1970s': '70 के दशक',
+  '1980s': '80 के दशक',
   '1990s': '90 के दशक',
   '2000s': '2000 के दशक',
   '2010s': '2010 के दशक',

@@ -9,8 +9,9 @@ export function ViewerGateCard() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Lock size={16} color="var(--ink-muted)" />
         <span>
-          <strong>Viewer Mode:</strong> Fans can explore all 168+ players, 6-skill radars, and Era Time-Machine projections.
-          Reels video, PNG, and audio exports are restricted to <strong>Admin</strong> accounts.
+          <strong>Public Viewer Mode:</strong> Explore all 240+ players across 6 decades (1970s–2020s), interactive
+          6-skill radars, and Era Time-Machine projections. Media Studio video and audio exports are reserved for{' '}
+          <strong>Admin</strong> accounts.
         </span>
       </div>
       {allowRoleSwitch && (
